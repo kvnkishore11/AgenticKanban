@@ -5,17 +5,19 @@
  * the frontend to open ADW worktrees and codebases without requiring the
  * FastAPI backend to be running.
  *
- * Only adw_id is required - worktree_path and branch_name are derived automatically:
- * - worktree_path: {project_root}/trees/{adw_id}
- * - branch_name: Read from git in the worktree
+ * Worktree Opening:
+ * - Uses the `wt` CLI tool to start worktrees
+ * - `wt start <adw_id>` handles frontend/backend startup, Caddy routing, and browser
+ * - Access worktree at http://<adw_id>.localhost
+ * - Logs available at /tmp/wt-{adw_id}-*.log
  *
- * Each worktree gets its own tmux session named after the branch, with two windows:
- * - logs: Split panes running frontend and backend scripts
- * - code: Neovim for code editing
+ * Codebase Opening:
+ * - Uses tmux sessions for persistent terminal environments
+ * - Opens neovim in a dedicated 'code' window
  *
  * Endpoints:
- * - POST /api/worktree/open - Opens terminal with logs window
- * - POST /api/codebase/open - Opens neovim in code window
+ * - POST /api/worktree/open - Starts worktree via wt CLI
+ * - POST /api/codebase/open - Opens neovim in tmux code window
  */
 
 import { execSync, spawn } from 'child_process';
@@ -258,79 +260,63 @@ function parseBody(req) {
 }
 
 /**
- * Handle opening a worktree - creates logs window with split panes.
+ * Handle opening a worktree - uses wt CLI to start the worktree.
+ *
+ * The wt CLI handles:
+ * - Finding the worktree directory from ADW ID
+ * - Killing existing processes and cleaning up Caddy routes
+ * - Starting frontend and backend with random ports
+ * - Registering Caddy routes for hostname-based routing
+ * - Opening the browser
  */
 async function handleOpenWorktree(req, res) {
   try {
     const body = await parseBody(req);
-    const { adw_id, worktree_path: providedPath, branch_name: providedBranch } = body;
+    const { adw_id } = body;
 
     // adw_id is required
     if (!adw_id) {
       return sendError(res, 400, 'adw_id is required');
     }
 
-    // Derive worktree_path from adw_id if not provided
-    const worktreePath = providedPath || deriveWorktreePath(adw_id);
+    // Derive worktree_path for validation and response
+    const worktreePath = deriveWorktreePath(adw_id);
 
     if (!existsSync(worktreePath)) {
       return sendError(res, 404, `Worktree not found at path: ${worktreePath}`);
     }
 
-    // Derive branch_name from git if not provided
-    const branchName = providedBranch || getBranchName(worktreePath) || `adw-${adw_id}`;
-    const sessionName = sanitizeSessionName(branchName);
-    const windowName = 'logs';
+    // Get branch name for response
+    const branchName = getBranchName(worktreePath) || `adw-${adw_id}`;
 
-    console.log(`[ADW Plugin] Opening worktree for ADW ${adw_id}`);
-    console.log(`[ADW Plugin]   Session: ${sessionName}`);
-    console.log(`[ADW Plugin]   Window: ${windowName}`);
-    console.log(`[ADW Plugin]   Path: ${worktreePath}${!providedPath ? ' (derived)' : ''}`);
+    console.log(`[ADW Plugin] Starting worktree for ADW ${adw_id}`);
+    console.log(`[ADW Plugin]   Path: ${worktreePath}`);
+    console.log(`[ADW Plugin]   Using: wt start ${adw_id}`);
 
-    const sessExists = sessionExists(sessionName);
-    const winExists = sessExists && windowExists(sessionName, windowName);
+    // Use wt CLI to start the worktree
+    const [returncode, stdout, stderr] = runCommand(['wt', 'start', adw_id], {
+      timeout: 30000,
+      cwd: getProjectRoot()
+    });
 
-    if (winExists) {
-      // Window exists, just switch to it
-      console.log(`[ADW Plugin] Window ${windowName} exists, switching to it`);
-      selectWindow(sessionName, windowName);
-    } else if (sessExists) {
-      // Session exists, add the window
-      console.log(`[ADW Plugin] Adding ${windowName} to session ${sessionName}`);
-      const [success, err] = createWindow(sessionName, windowName, worktreePath);
-      if (!success) {
-        return sendError(res, 500, `Failed to create logs window: ${err}`);
-      }
-      setupLogsWindow(sessionName, windowName, worktreePath);
-    } else {
-      // Create new session with the window
-      console.log(`[ADW Plugin] Creating session ${sessionName}`);
-      const [success, err] = createSession(sessionName, worktreePath, windowName);
-      if (!success) {
-        return sendError(res, 500, `Failed to create session: ${err}`);
-      }
-      setupLogsWindow(sessionName, windowName, worktreePath);
+    if (returncode !== 0) {
+      console.error(`[ADW Plugin] wt start failed:`, stderr || stdout);
+      return sendError(res, 500, `Failed to start worktree: ${stderr || stdout || 'Unknown error'}`);
     }
 
-    // Open WezTerm and attach to session
-    const [weztermSuccess, weztermErr] = openWezTerm(sessionName);
-    if (!weztermSuccess) {
-      console.warn(`[ADW Plugin] WezTerm warning: ${weztermErr}`);
-    }
+    console.log(`[ADW Plugin] wt start output:`, stdout);
 
     sendJson(res, 200, {
       success: true,
       adw_id: adw_id,
       worktree_path: worktreePath,
-      session_name: sessionName,
-      window_name: windowName,
       branch_name: branchName,
-      message: `Opened worktree in session '${sessionName}' window '${windowName}'`
+      message: `Started worktree using wt CLI. Access at http://${adw_id}.localhost`
     });
 
   } catch (error) {
-    console.error(`[ADW Plugin] Error opening worktree:`, error);
-    sendError(res, 500, `Failed to open worktree: ${error.message}`);
+    console.error(`[ADW Plugin] Error starting worktree:`, error);
+    sendError(res, 500, `Failed to start worktree: ${error.message}`);
   }
 }
 

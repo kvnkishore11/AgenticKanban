@@ -15,7 +15,8 @@ export default defineConfig({
       VITE_ADW_PORT: '8500',
     },
     include: [
-      'src/**/*.test.{js,jsx,ts,tsx}'
+      'src/**/*.test.{js,jsx,ts,tsx}',
+      'vite-plugins/**/*.test.{js,jsx,ts,tsx}'
     ],
     exclude: [
       'node_modules',

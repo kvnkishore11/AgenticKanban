@@ -745,14 +745,13 @@ describe('ADWService', () => {
     };
 
     it('should open worktree successfully with worktree data', async () => {
+      // Response from wt CLI-based implementation
       const mockResponse = {
         success: true,
         adw_id: 'test1234',
         worktree_path: '/path/to/worktree',
-        session_name: 'feature-test-branch',
-        window_name: 'logs',
         branch_name: 'feature/test-branch',
-        message: "Opened worktree in session 'feature-test-branch' window 'logs'",
+        message: 'Started worktree using wt CLI. Access at http://test1234.localhost',
       };
 
       global.fetch.mockResolvedValueOnce({
