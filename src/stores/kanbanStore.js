@@ -146,6 +146,9 @@ const initialState = {
   // Merge workflow state tracking
   mergingTasks: {}, // Map of taskId -> { status: 'pending'|'in_progress'|'success'|'error', message: string, timestamp: Date }
 
+  // Worktree status tracking for auto-start/stop functionality
+  worktreeStatus: {}, // Map of adw_id -> { running: boolean, starting: boolean, stopping: boolean, frontend_url: string }
+
 
   // Cleanup state (internal)
   _cleanupScheduled: false,
@@ -864,6 +867,14 @@ export const useKanbanStore = create()(
 
           const adwId = task.metadata?.adw_id;
 
+          // Stop worktree before deleting (async, don't wait)
+          if (adwId) {
+            console.log(`[Worktree] Stopping worktree before deletion for ADW ${adwId}`);
+            get().stopWorktree(adwId).catch(error => {
+              console.error(`[Worktree] Failed to stop worktree for ${adwId}:`, error);
+            });
+          }
+
           // Delete from database first if task has adw_id
           if (adwId) {
             try {
@@ -888,10 +899,17 @@ export const useKanbanStore = create()(
               delete newTasksByAdwId[adwId];
             }
 
+            // Clean up worktree status
+            const newWorktreeStatus = { ...state.worktreeStatus };
+            if (adwId) {
+              delete newWorktreeStatus[adwId];
+            }
+
             return {
               tasks: state.tasks.filter(task => task.id !== taskId),
               selectedTaskId: state.selectedTaskId === taskId ? null : state.selectedTaskId,
               tasksByAdwId: newTasksByAdwId,
+              worktreeStatus: newWorktreeStatus,
             };
           }, false, 'deleteTask');
         },
@@ -2261,6 +2279,15 @@ export const useKanbanStore = create()(
               console.log(`[Workflow] Moving task from ${task.stage} to ${to_stage} via stage transition event`);
               get().moveTaskToStage(task.id, to_stage);
 
+              // Auto-start worktree when entering build phase (worktree is ready by then)
+              if (to_stage === 'build') {
+                console.log(`[Worktree] Task entering build phase, auto-starting worktree for ADW ${adw_id}`);
+                // Run async without blocking stage transition
+                get().startWorktree(adw_id).catch(error => {
+                  console.error(`[Worktree] Auto-start failed for ${adw_id}:`, error);
+                });
+              }
+
               // Handle terminal states with additional metadata updates
               if (to_stage === 'ready-to-merge' || to_stage === 'completed') {
                 // Update patch history if this was a patch workflow
@@ -3315,6 +3342,12 @@ export const useKanbanStore = create()(
             if (response) {
               console.log(`Successfully marked task ${taskId} as complete`);
 
+              // Stop worktree when task is completed (async, don't wait)
+              console.log(`[Worktree] Stopping worktree on task completion for ADW ${adw_id}`);
+              get().stopWorktree(adw_id).catch(error => {
+                console.error(`[Worktree] Failed to stop worktree for ${adw_id}:`, error);
+              });
+
               // Update frontend state optimistically
               set((state) => ({
                 tasks: state.tasks.map(t =>
@@ -3398,6 +3431,111 @@ export const useKanbanStore = create()(
          */
         clearAllNotifications: () => {
           set({ notifications: [] }, false, 'clearAllNotifications');
+        },
+
+        // ==================== WORKTREE MANAGEMENT ====================
+
+        /**
+         * Get worktree status for an ADW ID
+         * @param {string} adw_id - The ADW identifier
+         * @returns {Object} Worktree status { running, starting, stopping, frontend_url }
+         */
+        getWorktreeStatus: (adw_id) => {
+          return get().worktreeStatus[adw_id] || { running: false, starting: false, stopping: false };
+        },
+
+        /**
+         * Update worktree status for an ADW ID
+         * @param {string} adw_id - The ADW identifier
+         * @param {Object} status - Status update { running?, starting?, stopping?, frontend_url? }
+         */
+        updateWorktreeStatus: (adw_id, status) => {
+          set((state) => ({
+            worktreeStatus: {
+              ...state.worktreeStatus,
+              [adw_id]: {
+                ...state.worktreeStatus[adw_id],
+                ...status,
+              },
+            },
+          }), false, 'updateWorktreeStatus');
+        },
+
+        /**
+         * Check and update worktree running status from Caddy
+         * @param {string} adw_id - The ADW identifier
+         * @returns {Promise<boolean>} True if worktree is running
+         */
+        checkWorktreeStatus: async (adw_id) => {
+          try {
+            const result = await adwService.getWorktreeStatus(adw_id);
+            get().updateWorktreeStatus(adw_id, {
+              running: result.running,
+              frontend_url: result.frontend_url,
+              starting: false,
+              stopping: false,
+            });
+            return result.running;
+          } catch (error) {
+            console.error(`Failed to check worktree status for ${adw_id}:`, error);
+            return false;
+          }
+        },
+
+        /**
+         * Start a worktree for an ADW ID
+         * Called automatically when task enters plan phase
+         * @param {string} adw_id - The ADW identifier
+         * @returns {Promise<boolean>} True if started successfully
+         */
+        startWorktree: async (adw_id) => {
+          try {
+            get().updateWorktreeStatus(adw_id, { starting: true });
+
+            console.log(`[Worktree] Auto-starting worktree for ADW ${adw_id}`);
+            const result = await adwService.openWorktree({ adw_id });
+
+            get().updateWorktreeStatus(adw_id, {
+              running: true,
+              starting: false,
+              frontend_url: `http://${adw_id}.localhost`,
+            });
+
+            console.log(`[Worktree] Successfully started worktree for ADW ${adw_id}`);
+            return true;
+          } catch (error) {
+            console.error(`[Worktree] Failed to start worktree for ${adw_id}:`, error);
+            get().updateWorktreeStatus(adw_id, { starting: false, running: false });
+            return false;
+          }
+        },
+
+        /**
+         * Stop a worktree for an ADW ID
+         * Called automatically when task is completed or deleted
+         * @param {string} adw_id - The ADW identifier
+         * @returns {Promise<boolean>} True if stopped successfully
+         */
+        stopWorktree: async (adw_id) => {
+          try {
+            get().updateWorktreeStatus(adw_id, { stopping: true });
+
+            console.log(`[Worktree] Stopping worktree for ADW ${adw_id}`);
+            await adwService.stopWorktree(adw_id);
+
+            get().updateWorktreeStatus(adw_id, {
+              running: false,
+              stopping: false,
+              frontend_url: null,
+            });
+
+            console.log(`[Worktree] Successfully stopped worktree for ADW ${adw_id}`);
+            return true;
+          } catch (error) {
+            console.error(`[Worktree] Failed to stop worktree for ${adw_id}:`, error);
+            get().updateWorktreeStatus(adw_id, { stopping: false });
+            return false;
+          }
         },
 
         // Handle workflow completion

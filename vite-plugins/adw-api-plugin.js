@@ -17,6 +17,8 @@
  *
  * Endpoints:
  * - POST /api/worktree/open - Starts worktree via wt CLI
+ * - POST /api/worktree/stop - Stops worktree via wt CLI
+ * - GET /api/worktree/status/:adw_id - Checks if worktree is running via Caddy
  * - POST /api/codebase/open - Opens neovim in tmux code window
  */
 
@@ -260,6 +262,106 @@ function parseBody(req) {
 }
 
 /**
+ * Caddy API configuration
+ */
+const CADDY_API = 'http://localhost:2019';
+
+/**
+ * Check if a worktree is running by checking Caddy routes.
+ * Returns { running: boolean, frontend_url?: string, backend_url?: string }
+ */
+async function getWorktreeRunningStatus(adwId) {
+  try {
+    const response = await fetch(`${CADDY_API}/config/apps/http/servers/srv0/routes`);
+    if (!response.ok) {
+      return { running: false, error: 'Caddy not accessible' };
+    }
+
+    const routes = await response.json();
+    if (!routes || !Array.isArray(routes)) {
+      return { running: false };
+    }
+
+    // Check for frontend route (adw_id-fe)
+    const feRoute = routes.find(r => r['@id'] === `${adwId}-fe`);
+    const beRoute = routes.find(r => r['@id'] === `${adwId}-be`);
+
+    const running = !!(feRoute && beRoute);
+
+    return {
+      running,
+      frontend_url: running ? `http://${adwId}.localhost` : null,
+      backend_url: running ? `http://api.${adwId}.localhost` : null,
+    };
+  } catch (error) {
+    console.error(`[ADW Plugin] Error checking Caddy routes:`, error.message);
+    return { running: false, error: error.message };
+  }
+}
+
+/**
+ * Handle worktree status check - queries Caddy to see if worktree is running.
+ */
+async function handleWorktreeStatus(req, res, adwId) {
+  try {
+    if (!adwId) {
+      return sendError(res, 400, 'adw_id is required');
+    }
+
+    console.log(`[ADW Plugin] Checking worktree status for ADW ${adwId}`);
+
+    const status = await getWorktreeRunningStatus(adwId);
+
+    sendJson(res, 200, {
+      success: true,
+      adw_id: adwId,
+      ...status,
+    });
+  } catch (error) {
+    console.error(`[ADW Plugin] Error checking worktree status:`, error);
+    sendError(res, 500, `Failed to check worktree status: ${error.message}`);
+  }
+}
+
+/**
+ * Handle stopping a worktree - uses wt CLI to stop the worktree.
+ */
+async function handleStopWorktree(req, res) {
+  try {
+    const body = await parseBody(req);
+    const { adw_id } = body;
+
+    if (!adw_id) {
+      return sendError(res, 400, 'adw_id is required');
+    }
+
+    console.log(`[ADW Plugin] Stopping worktree for ADW ${adw_id}`);
+
+    // Use wt CLI to stop the worktree
+    const [returncode, stdout, stderr] = runCommand(['wt', 'stop', adw_id], {
+      timeout: 10000,
+      cwd: getProjectRoot()
+    });
+
+    if (returncode !== 0) {
+      console.error(`[ADW Plugin] wt stop failed:`, stderr || stdout);
+      return sendError(res, 500, `Failed to stop worktree: ${stderr || stdout || 'Unknown error'}`);
+    }
+
+    console.log(`[ADW Plugin] wt stop output:`, stdout);
+
+    sendJson(res, 200, {
+      success: true,
+      adw_id: adw_id,
+      message: `Stopped worktree for ${adw_id}`,
+    });
+  } catch (error) {
+    console.error(`[ADW Plugin] Error stopping worktree:`, error);
+    sendError(res, 500, `Failed to stop worktree: ${error.message}`);
+  }
+}
+
+/**
  * Handle opening a worktree - uses wt CLI to start the worktree.
  *
  * The wt CLI handles:
@@ -406,6 +508,19 @@ export function adwApiPlugin() {
 
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        // Handle GET requests for status
+        if (req.method === 'GET') {
+          const statusMatch = req.url.match(/^\/api\/worktree\/status\/([a-zA-Z0-9]+)$/);
+          if (statusMatch) {
+            const adwId = statusMatch[1];
+            console.log(`[ADW Plugin] Handling worktree status request for ${adwId}`);
+            await handleWorktreeStatus(req, res, adwId);
+            return;
+          }
+          return next();
+        }
+
+        // Handle POST requests
         if (req.method !== 'POST') {
           return next();
         }
@@ -413,6 +528,9 @@ export function adwApiPlugin() {
         if (req.url === '/api/worktree/open') {
           console.log(`[ADW Plugin] Handling worktree open request`);
           await handleOpenWorktree(req, res);
+        } else if (req.url === '/api/worktree/stop') {
+          console.log(`[ADW Plugin] Handling worktree stop request`);
+          await handleStopWorktree(req, res);
         } else if (req.url === '/api/codebase/open') {
           console.log(`[ADW Plugin] Handling codebase open request`);
           await handleOpenCodebase(req, res);
@@ -424,6 +542,8 @@ export function adwApiPlugin() {
       console.log('[ADW Plugin] ADW API plugin initialized');
       console.log('[ADW Plugin] Registered endpoints:');
       console.log('[ADW Plugin]   POST /api/worktree/open');
+      console.log('[ADW Plugin]   POST /api/worktree/stop');
+      console.log('[ADW Plugin]   GET  /api/worktree/status/:adw_id');
       console.log('[ADW Plugin]   POST /api/codebase/open');
     }
   };

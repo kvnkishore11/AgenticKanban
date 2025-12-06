@@ -72,7 +72,10 @@ describe('KanbanCard Component', () => {
       taskWorkflowLogs: {},
       taskWorkflowProgress: {},
       deletingAdws: {},
-      websocketConnected: true
+      websocketConnected: true,
+      // Worktree status
+      worktreeStatus: {},
+      checkWorktreeStatus: vi.fn(() => Promise.resolve())
     };
 
     useKanbanStore.mockImplementation((selector) => selector(mockStore));

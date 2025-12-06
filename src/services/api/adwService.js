@@ -575,6 +575,74 @@ class ADWService {
   }
 
   /**
+   * Get the running status of a worktree by checking Caddy routes.
+   *
+   * @param {string} adw_id - The ADW identifier (8-character alphanumeric)
+   * @returns {Promise<Object>} Response with running status and URLs
+   * @throws {Error} If status check fails
+   */
+  async getWorktreeStatus(adw_id) {
+    try {
+      if (!adw_id) {
+        throw new Error('adw_id is required to check worktree status');
+      }
+
+      const response = await fetch(`/api/worktree/status/${adw_id}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const data = await response.json().catch(() => ({ detail: 'Unknown error' }));
+
+      if (!response.ok) {
+        throw new Error(data.detail || `HTTP error! status: ${response.status}`);
+      }
+
+      return data;
+    } catch (error) {
+      console.error(`Failed to check worktree status ${adw_id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Stop a running worktree using wt CLI.
+   *
+   * @param {string} adw_id - The ADW identifier (8-character alphanumeric)
+   * @returns {Promise<Object>} Response with success status
+   * @throws {Error} If stop operation fails
+   */
+  async stopWorktree(adw_id) {
+    try {
+      if (!adw_id) {
+        throw new Error('adw_id is required to stop worktree');
+      }
+
+      const response = await fetch('/api/worktree/stop', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ adw_id }),
+      });
+
+      const data = await response.json().catch(() => ({ detail: 'Unknown error' }));
+
+      if (!response.ok) {
+        throw new Error(data.detail || `HTTP error! status: ${response.status}`);
+      }
+
+      console.log(`Successfully stopped worktree ${adw_id}:`, data);
+      return data;
+    } catch (error) {
+      console.error(`Failed to stop worktree ${adw_id}:`, error);
+      throw error;
+    }
+  }
+
+  /**
    * Delete a worktree and all associated files
    * Calls the backend DELETE endpoint to remove worktree, agents directory, and kill processes
    *

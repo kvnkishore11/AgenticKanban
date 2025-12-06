@@ -82,7 +82,10 @@ describe('KanbanCard - Mark as Complete', () => {
       taskWorkflowProgress: {},
       deletingAdws: {},
       mergingTasks: {},
-      websocketConnected: true
+      websocketConnected: true,
+      // Worktree status
+      worktreeStatus: {},
+      checkWorktreeStatus: vi.fn(() => Promise.resolve())
     };
 
     useKanbanStore.mockImplementation((selector) => selector(mockStore));

@@ -1,0 +1,71 @@
+/**
+ * WorktreeStatusIcon styles
+ * Brutalist design matching the Kanban card aesthetic
+ */
+
+.worktree-status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  margin: 0 4px;
+  border: 2px solid var(--border-color, #1a1a1a);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+/* SVG Icon styling */
+.worktree-icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Running state - green, clickable */
+.worktree-status-icon.running {
+  border-color: #22c55e;
+  color: #22c55e;
+}
+
+.worktree-status-icon.running:hover {
+  background: #22c55e;
+  color: white;
+  transform: scale(1.1);
+}
+
+.worktree-status-icon.running:active {
+  transform: scale(0.95);
+}
+
+/* Stopped state - gray, disabled */
+.worktree-status-icon.stopped {
+  border-color: #9ca3af;
+  color: #9ca3af;
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Loading state - blue with spin animation */
+.worktree-status-icon.loading {
+  border-color: #3b82f6;
+  color: #3b82f6;
+  cursor: wait;
+}
+
+/* Spinner animation for loading icon */
+.worktree-spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

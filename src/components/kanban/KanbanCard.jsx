@@ -15,6 +15,7 @@ import { useKanbanStore } from '../../stores/kanbanStore';
 import CardExpandModal from './CardExpandModal';
 import { useStageTransition } from '../../hooks/useStageTransition';
 import adwService from '../../services/api/adwService';
+import WorktreeStatusIcon from '../ui/WorktreeStatusIcon';
 
 // Stable empty array reference to prevent infinite re-renders
 // When a selector returns `|| []`, it creates a new array each time,
@@ -40,17 +41,17 @@ const KanbanCard = memo(({ task, onEdit }) => {
   // Merge workflow state
   const triggerMergeWorkflow = useKanbanStore(state => state.triggerMergeWorkflow);
   const mergeState = useKanbanStore(state => state.mergingTasks?.[task.id] || null);
+  // Worktree status
+  const worktreeStatus = useKanbanStore(state => adwId ? state.worktreeStatus?.[adwId] : null);
+  const checkWorktreeStatus = useKanbanStore(state => state.checkWorktreeStatus);
 
   const [showMenu, setShowMenu] = useState(false);
   const [showExpandModal, setShowExpandModal] = useState(false);
-  const [openWorktreeStatus, setOpenWorktreeStatus] = useState('idle'); // 'idle' | 'opening' | 'success' | 'error'
-  const [openWorktreeMessage, setOpenWorktreeMessage] = useState('');
   const [openCodebaseStatus, setOpenCodebaseStatus] = useState('idle'); // 'idle' | 'opening' | 'success' | 'error'
   const [openCodebaseMessage, setOpenCodebaseMessage] = useState('');
   const menuRef = useRef(null);
 
-  // Derived state for backwards compatibility
-  const isOpeningWorktree = openWorktreeStatus === 'opening';
+  // Derived state
   const isOpeningCodebase = openCodebaseStatus === 'opening';
   // Merge state derived
   const isMerging = mergeState?.status === 'in_progress' || mergeState?.status === 'running';
@@ -90,6 +91,15 @@ const KanbanCard = memo(({ task, onEdit }) => {
   const workflowLogs = taskWorkflowLogs;
   const workflowProgress = taskWorkflowProgress;
   const isDeleting = deletionState?.loading || false;
+
+  // Check worktree status on mount for non-backlog tasks (one-time check)
+  // Note: checkWorktreeStatus is a stable zustand action, so we don't include it in deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (adwId && task.stage !== 'backlog' && task.stage !== 'completed') {
+      checkWorktreeStatus(adwId);
+    }
+  }, [adwId, task.stage]);
 
   // Use stage transition hook for animations
   const { getTransitionClass, getGlowClass, shouldPulse } = useStageTransition(task, workflowProgress);
@@ -215,48 +225,6 @@ const KanbanCard = memo(({ task, onEdit }) => {
     }
   };
 
-  const handleOpenWorktree = async () => {
-    setShowMenu(false);
-
-    if (!adwId) {
-      console.error('Cannot open worktree: No ADW ID found');
-      setOpenWorktreeStatus('error');
-      setOpenWorktreeMessage('No ADW ID found');
-      setTimeout(() => setOpenWorktreeStatus('idle'), 3000);
-      return;
-    }
-
-    // worktree_path and branch_name are optional - Vite plugin will derive them if missing
-    const worktreePath = task.metadata?.worktree_path;
-    const branchName = task.metadata?.branch_name;
-
-    setOpenWorktreeStatus('opening');
-    setOpenWorktreeMessage('Opening terminal...');
-
-    try {
-      console.log(`Opening worktree for ADW ${adwId}${worktreePath ? ` at ${worktreePath}` : ' (path will be derived)'}`);
-      const result = await adwService.openWorktree({
-        adw_id: adwId,
-        worktree_path: worktreePath,  // Can be undefined - plugin will derive it
-        branch_name: branchName,
-      });
-      setOpenWorktreeStatus('success');
-      setOpenWorktreeMessage('Terminal opened!');
-      // Auto-hide success message after 3 seconds
-      setTimeout(() => setOpenWorktreeStatus('idle'), 3000);
-    } catch (error) {
-      console.error('Failed to open worktree:', error);
-      setOpenWorktreeStatus('error');
-      // Extract meaningful error message
-      const errorMsg = error.message?.includes('Worktree not found')
-        ? 'Worktree not found'
-        : error.message || 'Failed to open';
-      setOpenWorktreeMessage(errorMsg);
-      // Auto-hide error message after 4 seconds
-      setTimeout(() => setOpenWorktreeStatus('idle'), 4000);
-    }
-  };
-
   const handleOpenCodebase = async () => {
     setShowMenu(false);
 
@@ -369,17 +337,6 @@ const KanbanCard = memo(({ task, onEdit }) => {
           <span className="brutalist-deletion-text">DELETING...</span>
         </div>
       )}
-      {/* Start Worktree overlay */}
-      {openWorktreeStatus !== 'idle' && (
-        <div className={`brutalist-worktree-overlay ${openWorktreeStatus}`}>
-          <span className="brutalist-worktree-icon">
-            {openWorktreeStatus === 'opening' && '▶️'}
-            {openWorktreeStatus === 'success' && '✅'}
-            {openWorktreeStatus === 'error' && '❌'}
-          </span>
-          <span className="brutalist-worktree-text">{openWorktreeMessage}</span>
-        </div>
-      )}
       {/* Open Codebase overlay */}
       {openCodebaseStatus !== 'idle' && (
         <div className={`brutalist-worktree-overlay ${openCodebaseStatus}`}>
@@ -406,12 +363,21 @@ const KanbanCard = memo(({ task, onEdit }) => {
           </span>
         </div>
       )}
-      {/* Card Header with Issue Number and Task ID */}
+      {/* Card Header with Issue Number, Task ID, and Worktree Status */}
       <div className="brutalist-task-card-header">
         <div className="brutalist-task-number">
           <span className="brutalist-issue-num">{task.id}</span>
           <span className="brutalist-task-id">{task.metadata?.adw_id?.slice(0, 8).toUpperCase() || 'UNKNOWN'}</span>
         </div>
+        {/* Worktree Status Icon - shows running state and opens browser on click */}
+        {adwId && task.stage !== 'backlog' && (
+          <WorktreeStatusIcon
+            adwId={adwId}
+            running={worktreeStatus?.running || false}
+            starting={worktreeStatus?.starting || false}
+            stopping={worktreeStatus?.stopping || false}
+          />
+        )}
         <div className="brutalist-menu-container" ref={menuRef}>
           <button
             type="button"
@@ -432,12 +398,6 @@ const KanbanCard = memo(({ task, onEdit }) => {
               </div>
               <div className="brutalist-card-dropdown-item" onClick={(e) => { e.stopPropagation(); handleTriggerWorkflow(); setShowMenu(false); }}>
                 ▶ TRIGGER
-              </div>
-              <div
-                className={`brutalist-card-dropdown-item ${isOpeningWorktree ? 'disabled' : ''}`}
-                onClick={(e) => { e.stopPropagation(); if (!isOpeningWorktree) handleOpenWorktree(); }}
-              >
-                {isOpeningWorktree ? '⏳ STARTING...' : '▶️ START WORKTREE'}
               </div>
               <div
                 className={`brutalist-card-dropdown-item ${isOpeningCodebase ? 'disabled' : ''}`}

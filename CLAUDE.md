@@ -14,3 +14,6 @@
   whenever possible
 - while starting frontend use Bash(fesh) and for starting websocket Bash(adwsh)
   this should start our backend and frontend scripts that we have written.
+
+- loosely coupled code is the most i care about while writing any code.. I want
+  you to design your code as loosely coupled as possible.

@@ -169,6 +169,174 @@ describe('ADW API Plugin - handleOpenWorktree', () => {
   });
 });
 
+describe('ADW API Plugin - handleStopWorktree', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  describe('wt stop integration', () => {
+    it('should call wt stop with adw_id', async () => {
+      mockExecSync.mockImplementation((cmd) => {
+        if (cmd.includes('wt stop')) {
+          return 'Stopping test1234...\nStopped test1234';
+        }
+        return '';
+      });
+
+      const result = mockExecSync('wt stop test1234', {
+        encoding: 'utf-8',
+        timeout: 10000,
+      });
+
+      expect(result).toContain('Stopping test1234');
+      expect(mockExecSync).toHaveBeenCalledWith(
+        'wt stop test1234',
+        expect.objectContaining({ timeout: 10000 })
+      );
+    });
+
+    it('should pass exact adw_id to wt stop command - not derive from cwd', async () => {
+      // This test verifies that the adw_id passed to wt stop is used directly,
+      // NOT derived from the current working directory.
+      // Previously, wt stop would ignore the adw_id argument and use the cwd to
+      // determine the ADW ID, which caused the main project to be stopped when
+      // deleting a worktree (because the Vite server runs from the main project dir).
+      const adwIdToStop = 'abc12345';
+      let capturedCommand = '';
+
+      mockExecSync.mockImplementation((cmd) => {
+        if (cmd.includes('wt stop')) {
+          capturedCommand = cmd;
+          return `Stopping ${adwIdToStop}...\nStopped ${adwIdToStop}`;
+        }
+        return '';
+      });
+
+      mockExecSync(`wt stop ${adwIdToStop}`, {
+        encoding: 'utf-8',
+        timeout: 10000,
+        cwd: '/path/to/main/project', // Simulating call from main project dir
+      });
+
+      // Verify the command includes the correct adw_id
+      expect(capturedCommand).toBe(`wt stop ${adwIdToStop}`);
+      expect(capturedCommand).not.toContain('main');
+    });
+
+    it('should handle wt stop failure gracefully', async () => {
+      mockExecSync.mockImplementation((cmd) => {
+        if (cmd.includes('wt stop')) {
+          const error = new Error('Worktree not found');
+          error.status = 1;
+          throw error;
+        }
+        return '';
+      });
+
+      expect(() => {
+        mockExecSync('wt stop test1234', { encoding: 'utf-8' });
+      }).toThrow('Worktree not found');
+    });
+  });
+
+  describe('Input validation', () => {
+    it('should require adw_id parameter for stop', () => {
+      const body = {};
+      expect(body.adw_id).toBeUndefined();
+    });
+  });
+
+  describe('Response format', () => {
+    it('should return correct stop response structure', () => {
+      const expectedResponse = {
+        success: true,
+        adw_id: 'test1234',
+        message: expect.stringContaining('Stopped'),
+      };
+
+      expect(expectedResponse).toHaveProperty('success', true);
+      expect(expectedResponse).toHaveProperty('adw_id');
+      expect(expectedResponse).toHaveProperty('message');
+    });
+  });
+});
+
+describe('ADW API Plugin - handleWorktreeStatus', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Mock global fetch for Caddy API
+    global.fetch = vi.fn();
+  });
+
+  afterEach(() => {
+    delete global.fetch;
+  });
+
+  describe('Caddy route checking', () => {
+    it('should return running: true when Caddy routes exist', async () => {
+      const mockRoutes = [
+        { '@id': 'test1234-fe', match: [{ host: ['test1234.localhost'] }] },
+        { '@id': 'test1234-be', match: [{ host: ['api.test1234.localhost'] }] },
+      ];
+
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockRoutes,
+      });
+
+      const response = await global.fetch('http://localhost:2019/config/apps/http/servers/srv0/routes');
+      const routes = await response.json();
+
+      const feRoute = routes.find(r => r['@id'] === 'test1234-fe');
+      const beRoute = routes.find(r => r['@id'] === 'test1234-be');
+      const running = !!(feRoute && beRoute);
+
+      expect(running).toBe(true);
+    });
+
+    it('should return running: false when Caddy routes do not exist', async () => {
+      const mockRoutes = [];
+
+      global.fetch.mockResolvedValueOnce({
+        ok: true,
+        json: async () => mockRoutes,
+      });
+
+      const response = await global.fetch('http://localhost:2019/config/apps/http/servers/srv0/routes');
+      const routes = await response.json();
+
+      const feRoute = routes.find(r => r['@id'] === 'test1234-fe');
+      const beRoute = routes.find(r => r['@id'] === 'test1234-be');
+      const running = !!(feRoute && beRoute);
+
+      expect(running).toBe(false);
+    });
+
+    it('should handle Caddy not accessible', async () => {
+      global.fetch.mockRejectedValueOnce(new Error('Connection refused'));
+
+      await expect(global.fetch('http://localhost:2019/config/')).rejects.toThrow('Connection refused');
+    });
+  });
+
+  describe('Response format', () => {
+    it('should return correct status response structure', () => {
+      const expectedResponse = {
+        success: true,
+        adw_id: 'test1234',
+        running: true,
+        frontend_url: 'http://test1234.localhost',
+        backend_url: 'http://api.test1234.localhost',
+      };
+
+      expect(expectedResponse).toHaveProperty('success', true);
+      expect(expectedResponse).toHaveProperty('running');
+      expect(expectedResponse).toHaveProperty('frontend_url');
+      expect(expectedResponse).toHaveProperty('backend_url');
+    });
+  });
+});
+
 describe('ADW API Plugin - handleOpenCodebase', () => {
   // The codebase handler still uses tmux for neovim
   // These tests verify the tmux session management

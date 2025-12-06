@@ -68,6 +68,9 @@ describe('KanbanCard Component', () => {
       taskWorkflowProgress: {},
       deletingAdws: {},  // Actual store key name
       websocketConnected: true,
+      // Worktree status
+      worktreeStatus: {},
+      checkWorktreeStatus: vi.fn(() => Promise.resolve()),
       // Legacy getters (for backward compatibility)
       getDeletionState: vi.fn(() => null),
       getWebSocketStatus: vi.fn(() => ({ connected: true })),

@@ -21,7 +21,9 @@ vi.mock('../../services/api/adwService', () => ({
     openWorktree: vi.fn(() => Promise.resolve({ success: true })),
     openCodebase: vi.fn(() => Promise.resolve({ success: true })),
     openInIDE: vi.fn(() => Promise.resolve({ success: true })),
-    getPlanContent: vi.fn(() => Promise.resolve({ content: '# Plan' }))
+    getPlanContent: vi.fn(() => Promise.resolve({ content: '# Plan' })),
+    getWorktreeStatus: vi.fn(() => Promise.resolve({ success: true, running: false })),
+    stopWorktree: vi.fn(() => Promise.resolve({ success: true }))
   }
 }));
 
