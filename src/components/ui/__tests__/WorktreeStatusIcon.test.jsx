@@ -83,7 +83,7 @@ describe('WorktreeStatusIcon', () => {
       expect(window.open).not.toHaveBeenCalled();
     });
 
-    it('should not trigger action when stopped', () => {
+    it('should not trigger action when stopped without onStart handler', () => {
       render(<WorktreeStatusIcon {...defaultProps} running={false} />);
 
       const button = screen.getByRole('button');
@@ -102,12 +102,73 @@ describe('WorktreeStatusIcon', () => {
     });
   });
 
+  describe('Manual start behavior (onStart)', () => {
+    it('should call onStart handler when stopped and clicked', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={false} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      fireEvent.click(button);
+
+      expect(mockOnStart).toHaveBeenCalled();
+      expect(window.open).not.toHaveBeenCalled();
+    });
+
+    it('should enable button when stopped but onStart is provided', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={false} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveClass('can-start');
+    });
+
+    it('should not call onStart when loading (starting)', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={false} starting={true} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      fireEvent.click(button);
+
+      expect(mockOnStart).not.toHaveBeenCalled();
+    });
+
+    it('should not call onStart when loading (stopping)', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={true} stopping={true} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      fireEvent.click(button);
+
+      expect(mockOnStart).not.toHaveBeenCalled();
+    });
+
+    it('should prefer opening browser when running, not calling onStart', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={true} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      fireEvent.click(button);
+
+      expect(window.open).toHaveBeenCalledWith('http://test1234.localhost', '_blank');
+      expect(mockOnStart).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Accessibility', () => {
-    it('should have correct title for stopped state', () => {
+    it('should have correct title for stopped state without onStart', () => {
       render(<WorktreeStatusIcon {...defaultProps} running={false} />);
 
       const button = screen.getByRole('button');
       expect(button).toHaveAttribute('title', 'Worktree not running');
+    });
+
+    it('should have correct title for stopped state with onStart', () => {
+      const mockOnStart = vi.fn();
+      render(<WorktreeStatusIcon {...defaultProps} running={false} onStart={mockOnStart} />);
+
+      const button = screen.getByRole('button');
+      expect(button).toHaveAttribute('title', 'Click to start worktree');
     });
 
     it('should have correct title for running state', () => {

@@ -44,6 +44,7 @@ const KanbanCard = memo(({ task, onEdit }) => {
   // Worktree status
   const worktreeStatus = useKanbanStore(state => adwId ? state.worktreeStatus?.[adwId] : null);
   const checkWorktreeStatus = useKanbanStore(state => state.checkWorktreeStatus);
+  const startWorktree = useKanbanStore(state => state.startWorktree);
 
   const [showMenu, setShowMenu] = useState(false);
   const [showExpandModal, setShowExpandModal] = useState(false);
@@ -300,6 +301,19 @@ const KanbanCard = memo(({ task, onEdit }) => {
     }
   };
 
+  const handleStartWorktree = useCallback(async () => {
+    if (!adwId) {
+      console.error('Cannot start worktree: No ADW ID found');
+      return;
+    }
+
+    console.log(`Manually starting worktree for ADW ${adwId}`);
+    const success = await startWorktree(adwId);
+    if (!success) {
+      console.error(`Failed to start worktree for ${adwId} after all retries`);
+    }
+  }, [adwId, startWorktree]);
+
   const handleMarkCompleteClick = async () => {
     setShowMenu(false);
     setIsMarkingComplete(true);
@@ -386,13 +400,14 @@ const KanbanCard = memo(({ task, onEdit }) => {
           <span className="brutalist-issue-num">{task.id}</span>
           <span className="brutalist-task-id">{task.metadata?.adw_id?.slice(0, 8).toUpperCase() || 'UNKNOWN'}</span>
         </div>
-        {/* Worktree Status Icon - shows running state and opens browser on click */}
+        {/* Worktree Status Icon - shows running state, opens browser on click, or starts worktree if stopped */}
         {adwId && task.stage !== 'backlog' && (
           <WorktreeStatusIcon
             adwId={adwId}
             running={worktreeStatus?.running || false}
             starting={worktreeStatus?.starting || false}
             stopping={worktreeStatus?.stopping || false}
+            onStart={handleStartWorktree}
           />
         )}
         <div className="brutalist-menu-container" ref={menuRef}>

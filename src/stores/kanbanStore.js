@@ -3496,31 +3496,45 @@ export const useKanbanStore = create()(
         },
 
         /**
-         * Start a worktree for an ADW ID
-         * Called automatically when task enters plan phase
+         * Start a worktree for an ADW ID with retry logic
+         * Called automatically when task enters build phase or manually by user
          * @param {string} adw_id - The ADW identifier
+         * @param {Object} options - Options for starting worktree
+         * @param {number} options.maxRetries - Maximum number of retry attempts (default: 3)
+         * @param {number} options.retryDelayMs - Delay between retries in milliseconds (default: 2000)
          * @returns {Promise<boolean>} True if started successfully
          */
-        startWorktree: async (adw_id) => {
-          try {
-            get().updateWorktreeStatus(adw_id, { starting: true });
+        startWorktree: async (adw_id, { maxRetries = 3, retryDelayMs = 2000 } = {}) => {
+          get().updateWorktreeStatus(adw_id, { starting: true });
 
-            console.log(`[Worktree] Auto-starting worktree for ADW ${adw_id}`);
-            const result = await adwService.openWorktree({ adw_id });
+          for (let attempt = 1; attempt <= maxRetries; attempt++) {
+            try {
+              console.log(`[Worktree] Starting worktree for ADW ${adw_id} (attempt ${attempt}/${maxRetries})`);
+              await adwService.openWorktree({ adw_id });
 
-            get().updateWorktreeStatus(adw_id, {
-              running: true,
-              starting: false,
-              frontend_url: `http://${adw_id}.localhost`,
-            });
+              get().updateWorktreeStatus(adw_id, {
+                running: true,
+                starting: false,
+                frontend_url: `http://${adw_id}.localhost`,
+              });
 
-            console.log(`[Worktree] Successfully started worktree for ADW ${adw_id}`);
-            return true;
-          } catch (error) {
-            console.error(`[Worktree] Failed to start worktree for ${adw_id}:`, error);
-            get().updateWorktreeStatus(adw_id, { starting: false, running: false });
-            return false;
+              console.log(`[Worktree] Successfully started worktree for ADW ${adw_id}`);
+              return true;
+            } catch (error) {
+              console.error(`[Worktree] Attempt ${attempt}/${maxRetries} failed for ${adw_id}:`, error.message);
+
+              if (attempt < maxRetries) {
+                console.log(`[Worktree] Retrying in ${retryDelayMs}ms...`);
+                await new Promise(resolve => setTimeout(resolve, retryDelayMs));
+              } else {
+                console.error(`[Worktree] All ${maxRetries} attempts failed for ${adw_id}`);
+                get().updateWorktreeStatus(adw_id, { starting: false, running: false });
+                return false;
+              }
+            }
           }
+
+          return false;
         },
 
         /**

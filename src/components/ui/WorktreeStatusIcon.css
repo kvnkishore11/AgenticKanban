@@ -49,6 +49,24 @@
   cursor: not-allowed;
 }
 
+/* Stopped but can start - orange, clickable */
+.worktree-status-icon.stopped.can-start {
+  border-color: #f59e0b;
+  color: #f59e0b;
+  opacity: 1;
+  cursor: pointer;
+}
+
+.worktree-status-icon.stopped.can-start:hover {
+  background: #f59e0b;
+  color: white;
+  transform: scale(1.1);
+}
+
+.worktree-status-icon.stopped.can-start:active {
+  transform: scale(0.95);
+}
+
 /* Loading state - blue with spin animation */
 .worktree-status-icon.loading {
   border-color: #3b82f6;

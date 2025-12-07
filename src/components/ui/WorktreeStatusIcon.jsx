@@ -62,17 +62,24 @@ const WorktreeStatusIcon = ({
   starting = false,
   stopping = false,
   onClick,
+  onStart,
 }) => {
   const isLoading = starting || stopping;
-  const isClickable = running && !isLoading;
+  const canOpenLink = running && !isLoading;
+  const canStart = !running && !isLoading && onStart;
+  const isClickable = canOpenLink || canStart;
 
   const handleClick = (e) => {
     e.stopPropagation();
-    if (isClickable && onClick) {
-      onClick();
-    } else if (isClickable) {
-      // Default behavior: open in new tab
-      window.open(`http://${adwId}.localhost`, '_blank');
+    if (canOpenLink) {
+      if (onClick) {
+        onClick();
+      } else {
+        // Default behavior: open in new tab
+        window.open(`http://${adwId}.localhost`, '_blank');
+      }
+    } else if (canStart) {
+      onStart();
     }
   };
 
@@ -80,6 +87,7 @@ const WorktreeStatusIcon = ({
     if (starting) return 'Starting worktree...';
     if (stopping) return 'Stopping worktree...';
     if (running) return `Open ${adwId}.localhost in new tab`;
+    if (onStart) return 'Click to start worktree';
     return 'Worktree not running';
   };
 
@@ -91,7 +99,7 @@ const WorktreeStatusIcon = ({
 
   return (
     <button
-      className={`worktree-status-icon ${getStatusClass()}`}
+      className={`worktree-status-icon ${getStatusClass()} ${canStart ? 'can-start' : ''}`}
       onClick={handleClick}
       disabled={!isClickable}
       title={getTitle()}
@@ -115,6 +123,7 @@ WorktreeStatusIcon.propTypes = {
   starting: PropTypes.bool,
   stopping: PropTypes.bool,
   onClick: PropTypes.func,
+  onStart: PropTypes.func,
 };
 
 export default WorktreeStatusIcon;
