@@ -248,9 +248,12 @@ async def select_directory():
     """
     Open a native directory picker dialog and return the selected directory.
 
-    This endpoint uses tkinter to show a native OS directory picker dialog
-    with a "Select" button (not "Upload"). Returns the absolute path and
-    directory name for populating the project form.
+    This endpoint shows a native OS directory picker dialog with a "Select" button
+    (not "Upload"). Returns the absolute path and directory name for populating
+    the project form.
+
+    On macOS: Uses osascript (AppleScript) for native dialog
+    On other platforms: Falls back to tkinter
 
     Returns:
         SelectDirectoryResponse with path and name, or empty if cancelled
@@ -258,13 +261,81 @@ async def select_directory():
     Raises:
         HTTPException: If there's an error showing the dialog
     """
+    import platform
+    system = platform.system()
+
+    # Try osascript first on macOS (doesn't require tkinter)
+    if system == "Darwin":
+        try:
+            logger.info("Opening native directory picker via osascript (macOS)")
+
+            # Use AppleScript to show native directory picker
+            script = '''
+            tell application "System Events"
+                activate
+            end tell
+            set selectedFolder to choose folder with prompt "Select Project Directory"
+            return POSIX path of selectedFolder
+            '''
+
+            result = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                text=True,
+                timeout=120  # 2 minute timeout for user interaction
+            )
+
+            if result.returncode != 0:
+                # User cancelled or error
+                if "User canceled" in result.stderr or result.returncode == 1:
+                    logger.info("Directory selection cancelled by user")
+                    return SelectDirectoryResponse(path=None, name=None)
+                else:
+                    logger.error(f"osascript error: {result.stderr}")
+                    raise HTTPException(
+                        status_code=500,
+                        detail=f"Error opening directory picker: {result.stderr}"
+                    )
+
+            selected_path = result.stdout.strip()
+
+            # User cancelled (empty result)
+            if not selected_path:
+                logger.info("Directory selection cancelled by user")
+                return SelectDirectoryResponse(path=None, name=None)
+
+            # Remove trailing slash if present
+            selected_path = selected_path.rstrip('/')
+
+            # Extract directory name from path
+            dir_name = os.path.basename(selected_path)
+
+            logger.info(f"Directory selected: {selected_path} (name: {dir_name})")
+
+            return SelectDirectoryResponse(
+                path=selected_path,
+                name=dir_name
+            )
+
+        except subprocess.TimeoutExpired:
+            logger.error("Directory picker timed out")
+            raise HTTPException(
+                status_code=504,
+                detail="Directory picker timed out"
+            )
+        except Exception as e:
+            logger.error(f"osascript error: {str(e)}", exc_info=True)
+            # Fall through to tkinter fallback
+            pass
+
+    # Fallback to tkinter for Linux/Windows or if osascript fails
     try:
         # Import tkinter for native directory picker
         # We import here to avoid requiring tkinter at module load time
         import tkinter as tk
         from tkinter import filedialog
 
-        logger.info("Opening native directory picker dialog")
+        logger.info("Opening native directory picker dialog via tkinter")
 
         # Create root window (hidden)
         root = tk.Tk()

@@ -12,6 +12,7 @@ import adwCreationService from '../services/adwCreationService';
 import localStorageService from '../services/storage/localStorage';
 import projectPersistenceService from '../services/storage/projectPersistenceService';
 import recentProjectsService from '../services/storage/recentProjectsService';
+import projectConfigService from '../services/storage/projectConfigService';
 import stageProgressionService from '../services/websocket/stageProgressionService';
 import websocketService from '../services/websocket/websocketService';
 import projectNotificationService from '../services/storage/projectNotificationService';
@@ -166,7 +167,12 @@ export const useKanbanStore = create()(
           const persistenceResult = projectPersistenceService.initialize();
           console.log('Project persistence service initialized:', persistenceResult);
 
-          // Load projects from persistence service
+          // Load projects from config file and merge with localStorage
+          // This allows users to define projects in public/projects.json
+          const configResult = await projectConfigService.mergeConfigWithLocalStorage();
+          console.log('Projects loaded from config:', configResult);
+
+          // Load projects from persistence service (includes config + localStorage)
           const projects = projectPersistenceService.getAllProjects();
           set({ availableProjects: projects }, false, 'loadProjectsFromPersistence');
 
@@ -2139,7 +2145,13 @@ export const useKanbanStore = create()(
               const stageMatch = current_step.match(/^Stage:\s*(\w+)/i);
               if (stageMatch) {
                 const targetStage = stageMatch[1].toLowerCase();
-                const validStages = ['plan', 'build', 'test', 'review', 'document'];
+                // All valid kanban stages - aligned with handleStageTransition validStages
+                const validStages = [
+                  'backlog',
+                  'plan', 'build', 'test', 'review', 'document',  // Workflow stages
+                  'ready-to-merge', 'pr', 'completed',             // Terminal success states
+                  'errored'                                         // Error state
+                ];
                 if (validStages.includes(targetStage)) {
                   const workflowStages = parseWorkflowStages(task.metadata?.workflow_name || '');
                   const targetIndex = workflowStages.indexOf(targetStage);
@@ -2258,7 +2270,7 @@ export const useKanbanStore = create()(
 
         // Handle explicit stage transition events from WebSocket
         // This is the PRIMARY mechanism for stage progression - backend tells frontend where to go
-        handleStageTransition: (transitionData) => {
+        handleStageTransition: async (transitionData) => {
           const { adw_id, from_stage, to_stage } = transitionData;
 
           console.log('[WebSocket] Stage Transition:', { adw_id, from_stage, to_stage });
@@ -2277,42 +2289,56 @@ export const useKanbanStore = create()(
 
             if (validStages.includes(to_stage)) {
               console.log(`[Workflow] Moving task from ${task.stage} to ${to_stage} via stage transition event`);
-              get().moveTaskToStage(task.id, to_stage);
 
-              // Auto-start worktree when entering build phase (worktree is ready by then)
-              if (to_stage === 'build') {
-                console.log(`[Worktree] Task entering build phase, auto-starting worktree for ADW ${adw_id}`);
-                // Run async without blocking stage transition
-                get().startWorktree(adw_id).catch(error => {
-                  console.error(`[Worktree] Auto-start failed for ${adw_id}:`, error);
-                });
-              }
+              try {
+                // CRITICAL: Await the stage move to ensure UI updates
+                await get().moveTaskToStage(task.id, to_stage);
+                console.log(`[Workflow] Successfully moved task ${task.id} to stage ${to_stage}`);
 
-              // Handle terminal states with additional metadata updates
-              if (to_stage === 'ready-to-merge' || to_stage === 'completed') {
-                // Update patch history if this was a patch workflow
-                let updatedPatchHistory = task.metadata?.patch_history;
-                if (task.metadata?.patch_status === 'in_progress' && updatedPatchHistory?.length > 0) {
-                  updatedPatchHistory = updatedPatchHistory.map((entry, idx, arr) =>
-                    idx === arr.length - 1 ? { ...entry, status: 'completed' } : entry
-                  );
+                // Auto-start worktree when entering build phase (worktree is ready by then)
+                if (to_stage === 'build') {
+                  console.log(`[Worktree] Task entering build phase, auto-starting worktree for ADW ${adw_id}`);
+                  // Run async without blocking stage transition
+                  get().startWorktree(adw_id).catch(error => {
+                    console.error(`[Worktree] Auto-start failed for ${adw_id}:`, error);
+                  });
                 }
 
-                get().updateTask(task.id, {
-                  metadata: {
-                    ...task.metadata,
-                    workflow_complete: true,
-                    patch_status: task.metadata?.patch_status === 'in_progress' ? 'completed' : task.metadata?.patch_status,
-                    patch_history: updatedPatchHistory,
-                  },
-                  progress: 100,
-                });
-              } else if (to_stage === 'errored') {
-                get().updateTask(task.id, {
-                  metadata: {
-                    ...task.metadata,
-                    workflow_status: 'failed',
-                  },
+                // Handle terminal states with additional metadata updates
+                if (to_stage === 'ready-to-merge' || to_stage === 'completed') {
+                  // Update patch history if this was a patch workflow
+                  let updatedPatchHistory = task.metadata?.patch_history;
+                  if (task.metadata?.patch_status === 'in_progress' && updatedPatchHistory?.length > 0) {
+                    updatedPatchHistory = updatedPatchHistory.map((entry, idx, arr) =>
+                      idx === arr.length - 1 ? { ...entry, status: 'completed' } : entry
+                    );
+                  }
+
+                  // CRITICAL: Await the metadata update
+                  await get().updateTask(task.id, {
+                    metadata: {
+                      ...task.metadata,
+                      workflow_complete: true,
+                      patch_status: task.metadata?.patch_status === 'in_progress' ? 'completed' : task.metadata?.patch_status,
+                      patch_history: updatedPatchHistory,
+                    },
+                    progress: 100,
+                  });
+                } else if (to_stage === 'errored') {
+                  // CRITICAL: Await the metadata update
+                  await get().updateTask(task.id, {
+                    metadata: {
+                      ...task.metadata,
+                      workflow_status: 'failed',
+                    },
+                  });
+                }
+              } catch (error) {
+                console.error(`[Workflow] Failed to transition task ${task.id} to stage ${to_stage}:`, error);
+                // Attempt to notify user of the failure
+                get().addNotification?.({
+                  type: 'error',
+                  message: `Failed to move task to ${to_stage} stage. Please refresh the page.`,
                 });
               }
             } else {

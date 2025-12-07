@@ -133,6 +133,10 @@ class FileOperationsService {
 
   /**
    * Open a native directory picker dialog and return the selected directory
+   * Uses the backend API which shows a native OS directory picker:
+   * - macOS: Uses osascript (AppleScript) for native dialog
+   * - Linux/Windows: Uses tkinter for native dialog
+   *
    * @returns {Promise<Object>} Object with path and name properties, or { path: null, name: null } if cancelled
    * @throws {Error} If the directory picker fails to open or encounters an error
    */

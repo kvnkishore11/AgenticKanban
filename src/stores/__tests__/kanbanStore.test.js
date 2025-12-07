@@ -532,7 +532,7 @@ describe('Kanban Store', () => {
       expect(task.stage).toBe('build');
     });
 
-    it('should handle stage transition to ready-to-merge', () => {
+    it('should handle stage transition to ready-to-merge', async () => {
       const transitionData = {
         adw_id: 'ADW12345678',
         from_stage: 'build',
@@ -540,8 +540,8 @@ describe('Kanban Store', () => {
         message: 'Workflow complete'
       };
 
-      act(() => {
-        useKanbanStore.getState().handleStageTransition(transitionData);
+      await act(async () => {
+        await useKanbanStore.getState().handleStageTransition(transitionData);
       });
 
       const task = useKanbanStore.getState().tasks[0];
@@ -550,7 +550,7 @@ describe('Kanban Store', () => {
       expect(task.metadata.workflow_complete).toBe(true);
     });
 
-    it('should handle stage transition to completed', () => {
+    it('should handle stage transition to completed', async () => {
       const transitionData = {
         adw_id: 'ADW12345678',
         from_stage: 'ready-to-merge',
@@ -558,8 +558,8 @@ describe('Kanban Store', () => {
         message: 'Task fully completed'
       };
 
-      act(() => {
-        useKanbanStore.getState().handleStageTransition(transitionData);
+      await act(async () => {
+        await useKanbanStore.getState().handleStageTransition(transitionData);
       });
 
       const task = useKanbanStore.getState().tasks[0];
@@ -568,7 +568,7 @@ describe('Kanban Store', () => {
       expect(task.progress).toBe(100);
     });
 
-    it('should handle stage transition to errored', () => {
+    it('should handle stage transition to errored', async () => {
       const transitionData = {
         adw_id: 'ADW12345678',
         from_stage: 'build',
@@ -576,8 +576,8 @@ describe('Kanban Store', () => {
         message: 'Build failed'
       };
 
-      act(() => {
-        useKanbanStore.getState().handleStageTransition(transitionData);
+      await act(async () => {
+        await useKanbanStore.getState().handleStageTransition(transitionData);
       });
 
       const task = useKanbanStore.getState().tasks[0];
@@ -707,6 +707,75 @@ describe('Kanban Store', () => {
 
       const task = useKanbanStore.getState().tasks[0];
       expect(task.stage).toBe('pr');
+    });
+
+    it('should reject invalid stages', () => {
+      // Set up task in backlog stage for this specific test
+      useKanbanStore.setState({
+        tasks: [{
+          id: 1,
+          title: 'Test Task',
+          stage: 'backlog',
+          metadata: { adw_id: 'ADW12345678' }
+        }],
+        tasksByAdwId: { 'ADW12345678': 1 }
+      });
+
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      act(() => {
+        useKanbanStore.getState().handleStageTransition({
+          adw_id: 'ADW12345678',
+          from_stage: 'backlog',
+          to_stage: 'invalid_stage'
+        });
+      });
+
+      // Task should remain in original stage
+      const task = useKanbanStore.getState().tasks[0];
+      expect(task.stage).toBe('backlog');
+
+      consoleWarn.mockRestore();
+      consoleError.mockRestore();
+    });
+
+    it('should have consistent validStages lists for stage-order and workflow validation', () => {
+      // This test documents that both validStages arrays in kanbanStore.js
+      // should be kept in sync. The arrays are at:
+      // 1. compareStages function (used for stage ordering)
+      // 2. handleStageTransition function (used for stage validation)
+      // Both should contain the same stages to prevent inconsistent behavior.
+      const expectedStages = [
+        'backlog',
+        'plan', 'build', 'test', 'review', 'document',
+        'ready-to-merge', 'pr', 'completed',
+        'errored'
+      ];
+
+      // Test that all expected stages are accepted
+      expectedStages.forEach((stage, index) => {
+        useKanbanStore.setState({
+          tasks: [{
+            id: index + 100,
+            title: `Stage Test ${stage}`,
+            stage: 'backlog',
+            metadata: { adw_id: `ADWTEST${index}` }
+          }],
+          tasksByAdwId: { [`ADWTEST${index}`]: index + 100 }
+        });
+
+        act(() => {
+          useKanbanStore.getState().handleStageTransition({
+            adw_id: `ADWTEST${index}`,
+            from_stage: 'backlog',
+            to_stage: stage
+          });
+        });
+
+        const task = useKanbanStore.getState().tasks.find(t => t.id === index + 100);
+        expect(task.stage).toBe(stage);
+      });
     });
   });
 
@@ -973,12 +1042,19 @@ describe('Kanban Store', () => {
       const originalEnv = import.meta.env.VITE_BACKEND_URL;
       delete import.meta.env.VITE_BACKEND_URL;
 
+      // Clear any previous fetch calls (e.g., from projects.json loading)
+      global.fetch.mockClear();
+
       await act(async () => {
         await useKanbanStore.getState().syncTaskStagesFromBackend();
       });
 
-      // Should not have called fetch
-      expect(global.fetch).not.toHaveBeenCalled();
+      // Should not have called fetch with backend URL
+      // Note: fetch may be called for other purposes like loading projects.json (relative URL)
+      const backendCalls = global.fetch.mock.calls.filter(
+        call => call[0] && typeof call[0] === 'string' && call[0].includes('/api/')
+      );
+      expect(backendCalls).toHaveLength(0);
 
       import.meta.env.VITE_BACKEND_URL = originalEnv;
     });

@@ -1691,6 +1691,123 @@ def generate_simple_clarification(description: str, feedback: Optional[str] = No
     )
 
 
+@app.post("/api/select-directory")
+async def select_directory():
+    """
+    Open a native directory picker dialog and return the selected directory.
+
+    On macOS: Uses osascript (AppleScript) for native dialog
+    On other platforms: Falls back to tkinter
+
+    Returns:
+        JSON with path and name, or null values if cancelled
+    """
+    import platform
+    system = platform.system()
+
+    # Try osascript first on macOS (doesn't require tkinter)
+    if system == "Darwin":
+        try:
+            logger.info("Opening native directory picker via osascript (macOS)")
+
+            # Use AppleScript to show native directory picker
+            # Activate Finder to ensure the dialog appears in front
+            script = '''
+            tell application "Finder"
+                activate
+            end tell
+            set selectedFolder to choose folder with prompt "Select Project Directory" default location (path to home folder)
+            return POSIX path of selectedFolder
+            '''
+
+            result = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                text=True,
+                timeout=120  # 2 minute timeout for user interaction
+            )
+
+            if result.returncode != 0:
+                # User cancelled or error
+                if "User canceled" in result.stderr or result.returncode == 1:
+                    logger.info("Directory selection cancelled by user")
+                    return {"path": None, "name": None}
+                else:
+                    logger.error(f"osascript error: {result.stderr}")
+                    return JSONResponse(
+                        status_code=500,
+                        content={"error": f"Error opening directory picker: {result.stderr}"}
+                    )
+
+            selected_path = result.stdout.strip()
+
+            # User cancelled (empty result)
+            if not selected_path:
+                logger.info("Directory selection cancelled by user")
+                return {"path": None, "name": None}
+
+            # Remove trailing slash if present
+            selected_path = selected_path.rstrip('/')
+
+            # Extract directory name from path
+            dir_name = os.path.basename(selected_path)
+
+            logger.info(f"Directory selected: {selected_path} (name: {dir_name})")
+
+            return {"path": selected_path, "name": dir_name}
+
+        except subprocess.TimeoutExpired:
+            logger.error("Directory picker timed out")
+            return JSONResponse(
+                status_code=504,
+                content={"error": "Directory picker timed out"}
+            )
+        except Exception as e:
+            logger.error(f"osascript error: {str(e)}")
+            # Fall through to tkinter fallback
+
+    # Fallback to tkinter for Linux/Windows or if osascript fails
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        logger.info("Opening native directory picker dialog via tkinter")
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes('-topmost', True)
+
+        selected_path = filedialog.askdirectory(
+            title="Select Project Directory",
+            mustexist=True
+        )
+
+        root.destroy()
+
+        if not selected_path:
+            logger.info("Directory selection cancelled by user")
+            return {"path": None, "name": None}
+
+        dir_name = os.path.basename(selected_path)
+
+        logger.info(f"Directory selected: {selected_path} (name: {dir_name})")
+
+        return {"path": selected_path, "name": dir_name}
+
+    except ImportError as e:
+        logger.error(f"tkinter not available: {str(e)}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": "Native directory picker not available. Please ensure tkinter is installed."}
+        )
+    except Exception as e:
+        logger.error(f"Error opening directory picker: {str(e)}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"Error opening directory picker: {str(e)}"}
+        )
+
+
 @app.post("/api/clarify", response_model=ClarificationResult)
 async def clarify_task(request: ClarificationRequest):
     """
