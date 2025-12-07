@@ -3,9 +3,12 @@
  *
  * High-level service for managing agent state WebSocket subscriptions.
  * Provides an abstraction layer over websocketService for agent state updates.
+ *
+ * All routing is handled by Caddy - no port configuration needed.
  */
 
 import websocketService from './websocket/websocketService.js';
+import { getBackendUrl } from '../config/api.js';
 
 class AgentStateStreamService {
   constructor() {
@@ -136,7 +139,7 @@ class AgentStateStreamService {
    */
   async fetchAgentState(adwId) {
     try {
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      const backendUrl = getBackendUrl();
       const response = await fetch(`${backendUrl}/api/agent-state/${adwId}`);
 
       if (!response.ok) {

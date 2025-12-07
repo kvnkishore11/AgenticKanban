@@ -1,14 +1,23 @@
 import '@testing-library/jest-dom'
 import { vi } from 'vitest'
 
-// Define environment variables for vitest
-// This needs to happen before any module imports
-process.env.VITE_BACKEND_URL = 'http://localhost:8500'
-process.env.VITE_ADW_PORT = '8500'
-
-// Mock VITE_BACKEND_URL and VITE_ADW_PORT environment variables for tests using Vitest's API
-vi.stubEnv('VITE_BACKEND_URL', 'http://localhost:8500')
-vi.stubEnv('VITE_ADW_PORT', '8500')
+// Mock window.location to simulate Caddy routing
+// Tests run on 'test.localhost' which triggers Caddy-style URL resolution
+// Backend URL will be derived as: http://api.test.localhost
+Object.defineProperty(window, 'location', {
+  writable: true,
+  value: {
+    hostname: 'test.localhost',
+    protocol: 'http:',
+    origin: 'http://test.localhost',
+    href: 'http://test.localhost/',
+    pathname: '/',
+    search: '',
+    hash: '',
+    host: 'test.localhost',
+    port: ''
+  }
+})
 
 // Mock window.matchMedia for components that use it
 Object.defineProperty(window, 'matchMedia', {

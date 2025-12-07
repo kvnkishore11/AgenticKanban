@@ -6,9 +6,11 @@
  * - Query ADW activity history
  * - Allocate issue numbers
  * - Health checks
+ *
+ * All routing is handled by Caddy - no port configuration needed.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_BACKEND_URL || 'http://localhost:8502';
+import { getBackendUrl } from '../../config/api.js';
 
 /**
  * ADW Database Service
@@ -16,8 +18,16 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_B
  * API client for database-backed ADW operations
  */
 class AdwDbService {
-  constructor(baseUrl = API_BASE_URL) {
-    this.baseUrl = baseUrl;
+  constructor() {
+    // Use dynamic URL from Caddy routing
+    this.getBaseUrl = getBackendUrl;
+  }
+
+  /**
+   * Get the base URL dynamically - Caddy handles routing
+   */
+  get baseUrl() {
+    return this.getBaseUrl();
   }
 
   /**

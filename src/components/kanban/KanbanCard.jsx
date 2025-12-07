@@ -70,6 +70,7 @@ const KanbanCard = memo(({ task, onEdit }) => {
   useEffect(() => {
     if (!showMenu) return;
 
+    let listenerAttached = false;
     const handleClickOutside = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setShowMenu(false);
@@ -79,11 +80,15 @@ const KanbanCard = memo(({ task, onEdit }) => {
     // Add listener on next tick to avoid immediate close
     const timeoutId = setTimeout(() => {
       document.addEventListener('click', handleClickOutside);
+      listenerAttached = true;
     }, 0);
 
     return () => {
       clearTimeout(timeoutId);
-      document.removeEventListener('click', handleClickOutside);
+      // Only remove listener if it was actually attached
+      if (listenerAttached) {
+        document.removeEventListener('click', handleClickOutside);
+      }
     };
   }, [showMenu]);
 
@@ -92,14 +97,26 @@ const KanbanCard = memo(({ task, onEdit }) => {
   const workflowProgress = taskWorkflowProgress;
   const isDeleting = deletionState?.loading || false;
 
-  // Check worktree status on mount for non-backlog tasks (one-time check)
-  // Note: checkWorktreeStatus is a stable zustand action, so we don't include it in deps
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Check worktree status ONLY on initial mount for non-backlog/completed tasks
+  // Using a ref to track if we've already checked to prevent excessive API calls
+  const hasCheckedWorktreeStatus = useRef(false);
   useEffect(() => {
-    if (adwId && task.stage !== 'backlog' && task.stage !== 'completed') {
+    // Only check once per component lifecycle and for valid stages
+    const shouldCheck = adwId &&
+      task.stage !== 'backlog' &&
+      task.stage !== 'completed' &&
+      !hasCheckedWorktreeStatus.current;
+
+    if (shouldCheck) {
+      hasCheckedWorktreeStatus.current = true;
       checkWorktreeStatus(adwId);
     }
-  }, [adwId, task.stage]);
+
+    // Reset the check flag if we move back to backlog (shouldn't happen, but defensive)
+    if (task.stage === 'backlog' || task.stage === 'completed') {
+      hasCheckedWorktreeStatus.current = false;
+    }
+  }, [adwId, task.stage, checkWorktreeStatus]);
 
   // Use stage transition hook for animations
   const { getTransitionClass, getGlowClass, shouldPulse } = useStageTransition(task, workflowProgress);

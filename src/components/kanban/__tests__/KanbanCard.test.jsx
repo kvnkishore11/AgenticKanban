@@ -462,4 +462,161 @@ describe('KanbanCard Component', () => {
       });
     });
   });
+
+  describe('Worktree Status Check Optimization', () => {
+    it('should check worktree status only once on initial mount for non-backlog tasks', () => {
+      render(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      // Should be called once on mount
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledTimes(1);
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledWith('adw_plan_build_test_issue_123');
+    });
+
+    it('should NOT check worktree status for backlog tasks', () => {
+      const backlogTask = {
+        ...mockTask,
+        stage: 'backlog'
+      };
+
+      render(<KanbanCard task={backlogTask} onEdit={mockOnEdit} />);
+
+      expect(mockStore.checkWorktreeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should NOT check worktree status for completed tasks', () => {
+      const completedTask = {
+        ...mockTask,
+        stage: 'completed'
+      };
+
+      render(<KanbanCard task={completedTask} onEdit={mockOnEdit} />);
+
+      expect(mockStore.checkWorktreeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should NOT check worktree status for tasks without adwId', () => {
+      const taskWithoutAdw = {
+        ...mockTask,
+        metadata: {}
+      };
+
+      render(<KanbanCard task={taskWithoutAdw} onEdit={mockOnEdit} />);
+
+      expect(mockStore.checkWorktreeStatus).not.toHaveBeenCalled();
+    });
+
+    it('should NOT re-check worktree status when component re-renders with same props', async () => {
+      const { rerender } = render(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      // Initial check
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledTimes(1);
+
+      // Rerender with same props
+      rerender(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      // Should still be just 1 call (optimization working)
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('should check worktree status for build stage tasks', () => {
+      const buildTask = {
+        ...mockTask,
+        stage: 'build'
+      };
+
+      render(<KanbanCard task={buildTask} onEdit={mockOnEdit} />);
+
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('should check worktree status for test stage tasks', () => {
+      const testTask = {
+        ...mockTask,
+        stage: 'test'
+      };
+
+      render(<KanbanCard task={testTask} onEdit={mockOnEdit} />);
+
+      expect(mockStore.checkWorktreeStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Click Listener Cleanup', () => {
+    it('should properly cleanup click listener when menu is closed', async () => {
+      const addEventListenerSpy = vi.spyOn(document, 'addEventListener');
+      const removeEventListenerSpy = vi.spyOn(document, 'removeEventListener');
+
+      render(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      // Open menu
+      const menuButton = screen.getByText('⋮');
+      fireEvent.click(menuButton);
+
+      // Wait for the setTimeout to complete
+      await waitFor(() => {
+        expect(addEventListenerSpy).toHaveBeenCalledWith('click', expect.any(Function));
+      });
+
+      // Close menu by clicking outside
+      fireEvent.click(document.body);
+
+      await waitFor(() => {
+        expect(removeEventListenerSpy).toHaveBeenCalled();
+      });
+
+      addEventListenerSpy.mockRestore();
+      removeEventListenerSpy.mockRestore();
+    });
+
+    it('should cleanup click listener when component unmounts with menu open', async () => {
+      const removeEventListenerSpy = vi.spyOn(document, 'removeEventListener');
+
+      const { unmount } = render(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      // Open menu
+      const menuButton = screen.getByText('⋮');
+      fireEvent.click(menuButton);
+
+      // Wait for listener to be attached
+      await waitFor(() => {});
+
+      // Unmount component
+      unmount();
+
+      // Verify cleanup was called
+      expect(removeEventListenerSpy).toHaveBeenCalled();
+
+      removeEventListenerSpy.mockRestore();
+    });
+
+    it('should not leak event listeners on rapid menu toggles', async () => {
+      const addEventListenerSpy = vi.spyOn(document, 'addEventListener');
+      const removeEventListenerSpy = vi.spyOn(document, 'removeEventListener');
+
+      render(<KanbanCard task={mockTask} onEdit={mockOnEdit} />);
+
+      const menuButton = screen.getByText('⋮');
+
+      // Rapidly toggle menu multiple times
+      for (let i = 0; i < 5; i++) {
+        fireEvent.click(menuButton);
+        await waitFor(() => {});
+      }
+
+      // The number of add and remove calls should be balanced
+      // (or remove should be >= add - 1 for the final open state)
+      const addCalls = addEventListenerSpy.mock.calls.filter(
+        call => call[0] === 'click'
+      ).length;
+      const removeCalls = removeEventListenerSpy.mock.calls.filter(
+        call => call[0] === 'click'
+      ).length;
+
+      // We expect cleanup to happen properly
+      expect(removeCalls).toBeGreaterThanOrEqual(addCalls - 1);
+
+      addEventListenerSpy.mockRestore();
+      removeEventListenerSpy.mockRestore();
+    });
+  });
 });

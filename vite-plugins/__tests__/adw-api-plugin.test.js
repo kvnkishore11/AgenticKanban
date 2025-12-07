@@ -362,3 +362,152 @@ describe('ADW API Plugin - handleOpenCodebase', () => {
     expect(expectedCommand).toBe('nvim .');
   });
 });
+
+/**
+ * Tests for shell argument escaping utility
+ *
+ * The escapeShellArg function prevents shell injection attacks
+ * by properly quoting arguments before passing them to shell commands.
+ */
+describe('Shell Argument Escaping', () => {
+  // Re-implement the escapeShellArg function for testing
+  // (matches the implementation in adw-api-plugin.js)
+  function escapeShellArg(arg) {
+    if (/^[a-zA-Z0-9_.\-]+$/.test(arg)) {
+      return arg;
+    }
+    return `'${arg.replace(/'/g, "'\\''")}'`;
+  }
+
+  function buildCommand(cmd) {
+    return cmd.map(escapeShellArg).join(' ');
+  }
+
+  describe('escapeShellArg - safe characters', () => {
+    it('should not escape alphanumeric strings', () => {
+      expect(escapeShellArg('abc123')).toBe('abc123');
+    });
+
+    it('should not escape strings with dashes', () => {
+      expect(escapeShellArg('adw-12345678')).toBe('adw-12345678');
+    });
+
+    it('should not escape strings with underscores', () => {
+      expect(escapeShellArg('adw_plan_build')).toBe('adw_plan_build');
+    });
+
+    it('should not escape strings with dots', () => {
+      expect(escapeShellArg('file.txt')).toBe('file.txt');
+    });
+
+    it('should not escape mixed safe characters', () => {
+      expect(escapeShellArg('adw-test_123.log')).toBe('adw-test_123.log');
+    });
+
+    it('should not escape ADW IDs (8 char hex)', () => {
+      expect(escapeShellArg('f4d61857')).toBe('f4d61857');
+      expect(escapeShellArg('ab12cd34')).toBe('ab12cd34');
+    });
+  });
+
+  describe('escapeShellArg - special characters', () => {
+    it('should escape strings with spaces', () => {
+      expect(escapeShellArg('hello world')).toBe("'hello world'");
+    });
+
+    it('should escape strings with single quotes', () => {
+      expect(escapeShellArg("it's")).toBe("'it'\\''s'");
+    });
+
+    it('should escape strings with dollar signs', () => {
+      expect(escapeShellArg('$HOME')).toBe("'$HOME'");
+    });
+
+    it('should escape strings with semicolons', () => {
+      expect(escapeShellArg('cmd; echo test')).toBe("'cmd; echo test'");
+    });
+
+    it('should escape strings with pipes', () => {
+      expect(escapeShellArg('cmd | cat')).toBe("'cmd | cat'");
+    });
+
+    it('should escape strings with ampersands', () => {
+      expect(escapeShellArg('cmd && echo')).toBe("'cmd && echo'");
+    });
+
+    it('should escape strings with parentheses', () => {
+      expect(escapeShellArg('$(whoami)')).toBe("'$(whoami)'");
+    });
+
+    it('should escape strings with newlines', () => {
+      expect(escapeShellArg('line1\nline2')).toBe("'line1\nline2'");
+    });
+  });
+
+  describe('escapeShellArg - edge cases', () => {
+    it('should handle empty string', () => {
+      expect(escapeShellArg('')).toBe("''");
+    });
+
+    it('should handle string with only single quote', () => {
+      expect(escapeShellArg("'")).toBe("''\\'''");
+    });
+
+    it('should handle paths with spaces', () => {
+      expect(escapeShellArg('/path/with spaces/file.txt')).toBe("'/path/with spaces/file.txt'");
+    });
+  });
+
+  describe('buildCommand', () => {
+    it('should build simple commands correctly', () => {
+      const result = buildCommand(['wt', 'start', 'f4d61857']);
+      expect(result).toBe('wt start f4d61857');
+    });
+
+    it('should escape arguments with spaces', () => {
+      const result = buildCommand(['git', 'commit', '-m', 'fix: update README']);
+      expect(result).toBe("git commit -m 'fix: update README'");
+    });
+
+    it('should escape tmux commands correctly', () => {
+      const result = buildCommand(['tmux', 'has-session', '-t', 'my-session']);
+      expect(result).toBe('tmux has-session -t my-session');
+    });
+
+    it('should handle paths with special characters', () => {
+      const result = buildCommand(['cd', "/Users/john's files"]);
+      expect(result).toBe("cd '/Users/john'\\''s files'");
+    });
+  });
+
+  describe('security scenarios', () => {
+    it('should protect against basic command injection', () => {
+      const input = 'valid_id; malicious_command';
+      const escaped = escapeShellArg(input);
+      expect(escaped).toBe("'valid_id; malicious_command'");
+    });
+
+    it('should protect against subshell execution', () => {
+      const input = '$(whoami)';
+      const escaped = escapeShellArg(input);
+      expect(escaped).toBe("'$(whoami)'");
+    });
+
+    it('should protect against environment variable expansion', () => {
+      const input = '$PATH';
+      const escaped = escapeShellArg(input);
+      expect(escaped).toBe("'$PATH'");
+    });
+
+    it('should protect against quote escape attempts', () => {
+      const input = "'; whoami; echo '";
+      const escaped = escapeShellArg(input);
+      // Input: '; whoami; echo '
+      // After escaping: wrap in quotes, replace each ' with '\''
+      // Result: ' + '\'' + ; whoami; echo  + '\'' + '
+      //       = ''\'' + ; whoami; echo  + '\'' + '
+      //       = ''\''; whoami; echo '\'''  (actual shell string)
+      expect(escaped).toBe("''\\''; whoami; echo '\\'''");
+    });
+  });
+});

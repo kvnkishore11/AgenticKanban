@@ -44,11 +44,11 @@ if (import.meta.hot) {
 }
 
 // Log application initialization
+// Backend URL is derived from hostname via Caddy routing
 console.log('[App Init] Starting AgenticKanban application', {
   timestamp: new Date().toISOString(),
   env: import.meta.env.MODE,
-  backend: import.meta.env.VITE_BACKEND_URL,
-  wsPort: import.meta.env.VITE_WEBSOCKET_PORT
+  hostname: typeof window !== 'undefined' ? window.location.hostname : 'N/A'
 });
 
 createRoot(document.getElementById('root')).render(

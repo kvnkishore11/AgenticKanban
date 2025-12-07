@@ -1,18 +1,16 @@
 /**
  * ADW Discovery Service
  * Fetches ADW metadata from the backend REST API
+ *
+ * All routing is handled by Caddy - no port configuration needed.
  */
+
+import { getBackendUrl } from '../../config/api.js';
 
 class ADWDiscoveryService {
   constructor() {
-    // Use VITE_BACKEND_URL from environment (required)
-    const backendUrl = import.meta.env.VITE_BACKEND_URL;
-    if (!backendUrl) {
-      throw new Error('VITE_BACKEND_URL environment variable is required');
-    }
-    this.config = {
-      baseUrl: backendUrl
-    };
+    // Use dynamic URL from Caddy routing
+    this.getBaseUrl = getBackendUrl;
   }
 
   /**
@@ -23,10 +21,10 @@ class ADWDiscoveryService {
   }
 
   /**
-   * Get API base URL
+   * Get API base URL dynamically from Caddy routing
    */
   getApiBaseUrl() {
-    return this.config.baseUrl;
+    return this.getBaseUrl();
   }
 
   /**

@@ -174,7 +174,7 @@ describe('ExecutionLogsViewer Component', () => {
 
       await waitFor(() => {
         expect(mockFetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/execution-logs/de44dd9c/plan'
+          'http://api.test.localhost/api/execution-logs/de44dd9c/plan'
         );
       });
     });
@@ -190,7 +190,7 @@ describe('ExecutionLogsViewer Component', () => {
 
       await waitFor(() => {
         expect(mockFetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/execution-logs/de44dd9c/build'
+          'http://api.test.localhost/api/execution-logs/de44dd9c/build'
         );
       });
     });
@@ -206,7 +206,7 @@ describe('ExecutionLogsViewer Component', () => {
 
       await waitFor(() => {
         expect(mockFetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/execution-logs/newadwid/plan'
+          'http://api.test.localhost/api/execution-logs/newadwid/plan'
         );
       });
     });

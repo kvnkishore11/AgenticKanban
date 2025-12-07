@@ -11,6 +11,7 @@
 import { useState, useEffect } from 'react';
 import { Check, MessageCircle, Edit, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
 import { useKanbanStore } from '../../stores/kanbanStore';
+import { getBackendUrl } from '../../config/api';
 
 /**
  * ClarificationPanel component
@@ -60,9 +61,9 @@ const ClarificationPanel = ({ task: taskProp, onApprove, onEdit, onClose }) => {
       if (triggerClarification) {
         await triggerClarification(task.id, task.description, feedback);
       } else {
-        // Fallback: directly call the backend
-        const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
-        const response = await fetch(`http://localhost:${wsPort}/api/clarify`, {
+        // Fallback: directly call the backend via Caddy
+        const backendUrl = getBackendUrl();
+        const response = await fetch(`${backendUrl}/api/clarify`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

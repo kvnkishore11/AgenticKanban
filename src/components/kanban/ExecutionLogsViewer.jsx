@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import ReactMarkdown from 'react-markdown';
 import { ChevronRight, ChevronDown } from 'lucide-react';
+import { getBackendUrl } from '../../config/api';
 
 /**
  * Check if a log message looks like part of a JSON structure
@@ -222,9 +223,9 @@ const ExecutionLogsViewer = ({
       setError(null);
 
       try {
-        const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
+        const backendUrl = getBackendUrl();
         const response = await fetch(
-          `http://localhost:${wsPort}/api/execution-logs/${adwId}/${stage}`
+          `${backendUrl}/api/execution-logs/${adwId}/${stage}`
         );
 
         if (!response.ok) {

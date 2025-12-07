@@ -188,9 +188,9 @@ print_header "Configuration"
 echo -e "  Worktree Path:   ${GREEN}$WORKTREE_PATH${NC}"
 echo -e "  WebSocket Port:  ${GREEN}$WEBSOCKET_PORT${NC}"
 echo -e "  Frontend Port:   ${GREEN}$FRONTEND_PORT${NC}"
-echo -e "  WebSocket URL:   ${BLUE}http://localhost:$WEBSOCKET_PORT${NC}"
-echo -e "  Frontend URL:    ${BLUE}http://localhost:$FRONTEND_PORT${NC}"
-echo -e "  WebSocket WS:    ${BLUE}ws://localhost:$WEBSOCKET_PORT/ws/trigger${NC}"
+echo -e "  WebSocket URL:   ${BLUE}http://api.${ADW_ID}.localhost${NC}"
+echo -e "  Frontend URL:    ${BLUE}http://${ADW_ID}.localhost${NC}"
+echo -e "  WebSocket WS:    ${BLUE}ws://adw.${ADW_ID}.localhost/ws/trigger${NC}"
 
 # Start the applications
 print_header "Starting Applications"
@@ -240,7 +240,7 @@ fi
 # Open browser
 print_header "Opening Browser"
 
-FRONTEND_URL="http://localhost:$FRONTEND_PORT"
+FRONTEND_URL="http://${ADW_ID}.localhost"
 print_info "Opening browser to $FRONTEND_URL"
 
 # Detect OS and open browser accordingly
@@ -272,9 +272,9 @@ print_header "Startup Complete"
 
 echo -e "${GREEN}✓ Worktree $ADW_ID is running!${NC}"
 echo ""
-echo "  Frontend:  http://localhost:$FRONTEND_PORT"
-echo "  WebSocket: http://localhost:$WEBSOCKET_PORT"
-echo "  WebSocket: ws://localhost:$WEBSOCKET_PORT/ws/trigger"
+echo "  Frontend:  http://${ADW_ID}.localhost"
+echo "  WebSocket: http://api.${ADW_ID}.localhost"
+echo "  WebSocket: ws://adw.${ADW_ID}.localhost/ws/trigger"
 echo ""
 echo -e "${YELLOW}Note: The apps are running in the background.${NC}"
 echo "      Check the start.sh terminal for logs."

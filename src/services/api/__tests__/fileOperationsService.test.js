@@ -22,27 +22,22 @@ describe('FileOperationsService', () => {
       expect(typeof baseUrl).toBe('string');
     });
 
-    it('should allow configuration updates', () => {
-      const originalUrl = fileOperationsService.getApiBaseUrl();
+    it('should always use Caddy-routed URL', () => {
+      // URL is always derived from Caddy routing, not configurable
+      const url = fileOperationsService.getApiBaseUrl();
 
-      fileOperationsService.configure({ baseUrl: 'http://test-server:9000' });
-
-      expect(fileOperationsService.getApiBaseUrl()).toBe('http://test-server:9000');
-
-      // Restore original
-      fileOperationsService.configure({ baseUrl: originalUrl });
+      // In test environment, window.location is mocked to test.localhost
+      expect(url).toBe('http://api.test.localhost');
     });
 
-    it('should merge configuration options', () => {
-      const originalUrl = fileOperationsService.getApiBaseUrl();
-
+    it('should allow custom options in config', () => {
       fileOperationsService.configure({ customOption: 'test' });
 
-      expect(fileOperationsService.getApiBaseUrl()).toBe(originalUrl);
+      // Base URL is still from Caddy routing
+      expect(fileOperationsService.getApiBaseUrl()).toBe('http://api.test.localhost');
       expect(fileOperationsService.config.customOption).toBe('test');
 
-      // Restore original
-      fileOperationsService.configure({ baseUrl: originalUrl });
+      // Cleanup
       delete fileOperationsService.config.customOption;
     });
   });

@@ -69,9 +69,9 @@ fi
 
 # Start the ADW WebSocket trigger server
 echo -e "${BLUE}Starting ADW WebSocket server...${NC}"
-echo -e "${BLUE}WebSocket endpoint:    ws://localhost:$ADW_PORT/ws/trigger${NC}"
-echo -e "${BLUE}Health check endpoint: http://localhost:$ADW_PORT/health${NC}"
-echo -e "${BLUE}ADWs List endpoint:    http://localhost:$ADW_PORT/api/adws/list${NC}"
+echo -e "${BLUE}WebSocket endpoint:    ws://adw.main.localhost/ws/trigger${NC}"
+echo -e "${BLUE}Health check endpoint: http://api.main.localhost/health${NC}"
+echo -e "${BLUE}ADWs List endpoint:    http://api.main.localhost/api/adws/list${NC}"
 echo ""
 echo -e "${YELLOW}Note: This server listens for WebSocket connections from the Kanban frontend.${NC}"
 echo ""

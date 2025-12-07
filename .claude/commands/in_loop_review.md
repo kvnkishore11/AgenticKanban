@@ -24,7 +24,7 @@ Follow these steps to quickly checkout and review work done by agents:
 
 ### Step 4: Manual Review
 - The application is now running and ready for manual review
-- Run `open http://localhost:5173` to let the engineer inspect the changes
+- Run `open http://main.localhost` to let the engineer inspect the changes
 
 ## Report
 

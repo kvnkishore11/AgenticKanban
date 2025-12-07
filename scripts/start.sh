@@ -143,13 +143,20 @@ fi
 echo -e "${GREEN}✓ Services started successfully!${NC}"
 if [ -n "$ADWID" ]; then
     echo -e "${BLUE}Worktree Project: $ADWID${NC}"
+    echo -e "${BLUE}Frontend:          http://${ADWID}.localhost${NC}"
+    echo -e "${BLUE}WebSocket Server:  http://api.${ADWID}.localhost${NC}"
+    echo -e "${BLUE}Health Check:      http://api.${ADWID}.localhost/health${NC}"
+    echo -e "${BLUE}ADWs List:         http://api.${ADWID}.localhost/api/adws/list${NC}"
+    echo -e "${BLUE}WebSocket:         ws://adw.${ADWID}.localhost/ws/trigger${NC}"
+    echo -e "${BLUE}Webhook Endpoint:  http://api.${ADWID}.localhost/gh-webhook${NC}"
+else
+    echo -e "${BLUE}Frontend:          http://main.localhost${NC}"
+    echo -e "${BLUE}WebSocket Server:  http://api.main.localhost${NC}"
+    echo -e "${BLUE}Health Check:      http://api.main.localhost/health${NC}"
+    echo -e "${BLUE}ADWs List:         http://api.main.localhost/api/adws/list${NC}"
+    echo -e "${BLUE}WebSocket:         ws://adw.main.localhost/ws/trigger${NC}"
+    echo -e "${BLUE}Webhook Endpoint:  http://api.main.localhost/gh-webhook${NC}"
 fi
-echo -e "${BLUE}Frontend:          http://localhost:$CLIENT_PORT${NC}"
-echo -e "${BLUE}WebSocket Server:  http://localhost:$WEBSOCKET_PORT${NC}"
-echo -e "${BLUE}Health Check:      http://localhost:$WEBSOCKET_PORT/health${NC}"
-echo -e "${BLUE}ADWs List:         http://localhost:$WEBSOCKET_PORT/api/adws/list${NC}"
-echo -e "${BLUE}WebSocket:         ws://localhost:$WEBSOCKET_PORT/ws/trigger${NC}"
-echo -e "${BLUE}Webhook Endpoint:  http://localhost:$WEBSOCKET_PORT/gh-webhook${NC}"
 echo ""
 echo "Press Ctrl+C to stop all services..."
 

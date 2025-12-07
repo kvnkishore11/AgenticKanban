@@ -10,10 +10,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.js'],
-    env: {
-      VITE_BACKEND_URL: 'http://localhost:8500',
-      VITE_ADW_PORT: '8500',
-    },
+    // No port-based env vars needed - tests mock window.location for Caddy routing
+    env: {},
     include: [
       'src/**/*.test.{js,jsx,ts,tsx}',
       'vite-plugins/**/*.test.{js,jsx,ts,tsx}'

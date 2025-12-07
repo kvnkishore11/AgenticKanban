@@ -22,27 +22,22 @@ describe('ADWDiscoveryService', () => {
       expect(typeof baseUrl).toBe('string');
     });
 
-    it('should allow configuration updates', () => {
-      const originalUrl = adwDiscoveryService.getApiBaseUrl();
+    it('should always use Caddy-routed URL', () => {
+      // URL is always derived from Caddy routing, not configurable
+      const url = adwDiscoveryService.getApiBaseUrl();
 
-      adwDiscoveryService.configure({ baseUrl: 'http://test-server:9000' });
-
-      expect(adwDiscoveryService.getApiBaseUrl()).toBe('http://test-server:9000');
-
-      // Restore original
-      adwDiscoveryService.configure({ baseUrl: originalUrl });
+      // In test environment, window.location is mocked to test.localhost
+      expect(url).toBe('http://api.test.localhost');
     });
 
-    it('should merge configuration options', () => {
-      const originalUrl = adwDiscoveryService.getApiBaseUrl();
-
+    it('should allow custom options in config', () => {
       adwDiscoveryService.configure({ customOption: 'test' });
 
-      expect(adwDiscoveryService.getApiBaseUrl()).toBe(originalUrl);
+      // Base URL is still from Caddy routing
+      expect(adwDiscoveryService.getApiBaseUrl()).toBe('http://api.test.localhost');
       expect(adwDiscoveryService.config.customOption).toBe('test');
 
-      // Restore original
-      adwDiscoveryService.configure({ baseUrl: originalUrl });
+      // Cleanup
       delete adwDiscoveryService.config.customOption;
     });
   });

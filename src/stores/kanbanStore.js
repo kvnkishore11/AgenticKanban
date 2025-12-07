@@ -18,6 +18,7 @@ import websocketService from '../services/websocket/websocketService';
 import projectNotificationService from '../services/storage/projectNotificationService';
 import dataMigration from '../utils/dataMigration';
 import { getNextStageInWorkflow, isWorkflowComplete } from '../utils/workflowValidation';
+import { getBackendUrl } from '../config/api';
 
 import { WORK_ITEM_TYPES, QUEUEABLE_STAGES } from '../constants/workItems';
 
@@ -960,8 +961,8 @@ export const useKanbanStore = create()(
           const previousQuestions = previousResult?.questions || null;
 
           try {
-            const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
-            const response = await fetch(`http://localhost:${wsPort}/api/clarify`, {
+            const backendUrl = getBackendUrl();
+            const response = await fetch(`${backendUrl}/api/clarify`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -2353,12 +2354,7 @@ export const useKanbanStore = create()(
         // This ensures frontend stage state matches backend state
         syncTaskStagesFromBackend: async () => {
           const { tasks } = get();
-          const backendUrl = import.meta.env.VITE_BACKEND_URL;
-
-          if (!backendUrl) {
-            console.warn('[StageSync] VITE_BACKEND_URL not set, skipping stage sync');
-            return;
-          }
+          const backendUrl = getBackendUrl();
 
           // Find all tasks with adw_ids that are in workflow stages (not completed/errored)
           const workflowStages = ['backlog', 'plan', 'build', 'test', 'review', 'document', 'ready-to-merge'];
@@ -2436,10 +2432,7 @@ export const useKanbanStore = create()(
             return;
           }
 
-          const backendUrl = import.meta.env.VITE_BACKEND_URL;
-          if (!backendUrl) {
-            return;
-          }
+          const backendUrl = getBackendUrl();
 
           try {
             const adwId = task.metadata.adw_id;
@@ -2848,11 +2841,8 @@ export const useKanbanStore = create()(
           }), false, 'fetchStageLogsForTask:loading');
 
           try {
-            // Get backend URL from environment (required - set via .ports.env)
-            const backendUrl = import.meta.env.VITE_BACKEND_URL;
-            if (!backendUrl) {
-              throw new Error('VITE_BACKEND_URL environment variable is required');
-            }
+            // Get backend URL from Caddy routing
+            const backendUrl = getBackendUrl();
 
             // Fetch stage logs from backend
             const response = await fetch(`${backendUrl}/api/stage-logs/${adwId}/${stage}`);
@@ -2967,11 +2957,8 @@ export const useKanbanStore = create()(
           }), false, 'fetchAgentState:loading');
 
           try {
-            // Get backend URL from environment (required - set via .ports.env)
-            const backendUrl = import.meta.env.VITE_BACKEND_URL;
-            if (!backendUrl) {
-              throw new Error('VITE_BACKEND_URL environment variable is required');
-            }
+            // Get backend URL from Caddy routing
+            const backendUrl = getBackendUrl();
 
             // Fetch agent state from backend
             const response = await fetch(`${backendUrl}/api/agent-state/${adwId}`);

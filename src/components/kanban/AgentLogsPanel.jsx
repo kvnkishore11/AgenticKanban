@@ -11,6 +11,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import AgentLogEntry from './AgentLogEntry';
+import { getBackendUrl } from '../../config/api';
 import {
   Search,
   Filter,
@@ -64,8 +65,8 @@ const AgentLogsPanel = ({
     }
 
     try {
-      const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
-      const response = await fetch(`http://localhost:${wsPort}/api/stage-logs/${adwId}/${stage}`);
+      const backendUrl = getBackendUrl();
+      const response = await fetch(`${backendUrl}/api/stage-logs/${adwId}/${stage}`);
 
       if (!response.ok) {
         throw new Error(`Failed to fetch stage logs: ${response.statusText}`);

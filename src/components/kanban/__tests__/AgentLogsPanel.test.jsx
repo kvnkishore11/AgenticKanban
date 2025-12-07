@@ -635,7 +635,7 @@ describe('AgentLogsPanel Component', () => {
 
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/stage-logs/adw-456/build'
+          'http://api.test.localhost/api/stage-logs/adw-456/build'
         );
       });
     });
@@ -716,7 +716,7 @@ describe('AgentLogsPanel Component', () => {
 
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/stage-logs/adw-123/plan'
+          'http://api.test.localhost/api/stage-logs/adw-123/plan'
         );
       });
     });
@@ -971,7 +971,7 @@ describe('AgentLogsPanel Component', () => {
 
       await waitFor(() => {
         expect(global.fetch).toHaveBeenCalledWith(
-          'http://localhost:8500/api/stage-logs/adw-123/plan'
+          'http://api.test.localhost/api/stage-logs/adw-123/plan'
         );
       });
     });

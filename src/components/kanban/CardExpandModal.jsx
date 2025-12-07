@@ -42,6 +42,7 @@ import ClarificationPanel from './ClarificationPanel';
 import adwDiscoveryService from '../../services/api/adwDiscoveryService';
 import fileOperationsService from '../../services/api/fileOperationsService';
 import PatchRequestModal from './PatchRequestModal';
+import { getBackendUrl } from '../../config/api';
 
 // Stage configuration mapping
 const STAGE_CONFIG = {
@@ -325,8 +326,8 @@ const CardExpandModal = ({ task, isOpen, onClose, onEdit }) => {
 
     const checkResultAvailability = async () => {
       try {
-        const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
-        const response = await fetch(`http://localhost:${wsPort}/api/stage-logs/${adwId}/${effectiveStage}`);
+        const backendUrl = getBackendUrl();
+        const response = await fetch(`${backendUrl}/api/stage-logs/${adwId}/${effectiveStage}`);
         if (response.ok) {
           const data = await response.json();
           if (data?.has_result && data?.result) {
@@ -362,8 +363,8 @@ const CardExpandModal = ({ task, isOpen, onClose, onEdit }) => {
     const adwId = task.metadata?.adw_id || workflowMetadata?.adw_id;
     if (activeContentType === 'result' && adwId && effectiveStage) {
       setResultLoading(true);
-      const wsPort = import.meta.env.VITE_ADW_PORT || 8500;
-      fetch(`http://localhost:${wsPort}/api/stage-logs/${adwId}/${effectiveStage}`)
+      const backendUrl = getBackendUrl();
+      fetch(`${backendUrl}/api/stage-logs/${adwId}/${effectiveStage}`)
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data?.result) {

@@ -70,11 +70,27 @@ function getBranchName(worktreePath) {
 }
 
 /**
+ * Escape a shell argument to prevent injection.
+ * Wraps in single quotes and escapes any single quotes within.
+ */
+function escapeShellArg(arg) {
+  // If arg is already safe (alphanumeric, dash, underscore, dot), return as-is
+  if (/^[a-zA-Z0-9_.\-]+$/.test(arg)) {
+    return arg;
+  }
+  // Escape single quotes and wrap in single quotes
+  return `'${arg.replace(/'/g, "'\\''")}'`;
+}
+
+/**
  * Run a shell command and return [returncode, stdout, stderr].
+ * Arguments are properly escaped to prevent shell injection.
  */
 function runCommand(cmd, options = {}) {
   try {
-    const result = execSync(cmd.join(' '), {
+    // Escape each argument properly
+    const escapedCmd = cmd.map(escapeShellArg).join(' ');
+    const result = execSync(escapedCmd, {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],
       timeout: options.timeout || 30000,
@@ -198,30 +214,37 @@ function setupLogsWindow(sessionName, windowName, worktreePath) {
  * Open WezTerm and switch to the tmux session.
  */
 function openWezTerm(sessionName) {
-  // Try to switch existing client first
-  const [switchSuccess] = runCommand(['tmux', 'switch-client', '-t', sessionName]);
-  if (switchSuccess === 0) {
-    runCommand(['open', '-a', 'WezTerm']);
+  // First, try to use wezterm CLI directly (preferred, more reliable)
+  try {
+    spawn('wezterm', ['start', '--', 'tmux', 'attach-session', '-t', sessionName], {
+      detached: true,
+      stdio: 'ignore'
+    }).unref();
     return [true, ''];
+  } catch {
+    // wezterm CLI not in PATH, try other methods
   }
 
-  // Open new WezTerm with tmux attach
-  let [returncode, , stderr] = runCommand([
-    'open', '-a', 'WezTerm', '--args',
-    'start', '--', 'tmux', 'attach-session', '-t', sessionName
-  ]);
+  // Try osascript to open WezTerm and run tmux attach (macOS specific)
+  const osascript = `
+    tell application "WezTerm" to activate
+    delay 0.5
+    tell application "System Events"
+      keystroke "tmux attach-session -t ${sessionName.replace(/"/g, '\\"')}"
+      keystroke return
+    end tell
+  `;
+
+  let [returncode, , stderr] = runCommand(['osascript', '-e', osascript]);
 
   if (returncode !== 0) {
-    // Fallback: try wezterm CLI directly
-    try {
-      spawn('wezterm', ['start', '--', 'tmux', 'attach-session', '-t', sessionName], {
-        detached: true,
-        stdio: 'ignore'
-      }).unref();
+    // Last resort: just open WezTerm and hope the user is already attached
+    const [openSuccess] = runCommand(['open', '-a', 'WezTerm']);
+    if (openSuccess === 0) {
+      console.log('[ADW Plugin] Opened WezTerm but could not auto-attach to session:', sessionName);
       return [true, ''];
-    } catch (e) {
-      stderr = e.message;
     }
+    stderr = 'Could not open WezTerm';
   }
 
   return [returncode === 0, stderr];

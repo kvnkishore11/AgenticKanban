@@ -26,7 +26,8 @@ describe('AgentStateStreamService', () => {
     vi.clearAllMocks();
     service = agentStateStreamService;
     // Mock import.meta.env for the service
-    vi.stubEnv('VITE_BACKEND_URL', 'http://localhost:5001');
+    // window.location is mocked in test setup to test.localhost
+// Backend URL is derived from Caddy routing (api.test.localhost)
   });
 
   afterEach(() => {
@@ -197,7 +198,7 @@ describe('AgentStateStreamService', () => {
       const result = await service.fetchAgentState(adwId);
 
       expect(global.fetch).toHaveBeenCalledWith(
-        `http://localhost:5001/api/agent-state/${adwId}`
+        `http://api.test.localhost/api/agent-state/${adwId}`
       );
       expect(result).toEqual(mockResponse);
       expect(service.agentStates.has(adwId)).toBe(true);

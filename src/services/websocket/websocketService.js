@@ -5,7 +5,7 @@
 
 import { isWorkflowComplete } from '../../utils/workflowValidation.js';
 import { SDLC_STAGES } from '../../constants/workItems.js';
-import { API_HOST, API_PORT, isCaddyRouted, getAdwUrl } from '../../config/api.js';
+import { API_HOST, isCaddyRouted, getAdwUrl, getBackendUrl } from '../../config/api.js';
 
 class WebSocketService {
   constructor() {
@@ -89,23 +89,19 @@ class WebSocketService {
       connection_blocked: []
     };
 
-    // Configuration - use centralized API config with auto-detection
-    // Priority: 1) env vars, 2) hostname-based Caddy routing, 3) fallback defaults
+    // Configuration - all routing via Caddy hostnames
     const protocol = typeof window !== 'undefined' && window.location
       ? (window.location.protocol === 'https:' ? 'wss' : 'ws')
       : 'ws';
 
     this.config = {
       host: API_HOST,
-      port: API_PORT,
       protocol,
       autoReconnect: true,
       maxReconnectAttempts: 20,
       heartbeat: true,
       messageQueueEnabled: true,
-      maxQueueSize: 100,
-      // Track if using Caddy routing for URL construction
-      useCaddyRouting: isCaddyRouted()
+      maxQueueSize: 100
     };
 
     // Set up browser visibility API integration
@@ -179,19 +175,12 @@ class WebSocketService {
   }
 
   /**
-   * Get WebSocket URL based on configuration
-   * Uses Caddy routing (adw.<adw_id>.localhost) when available
+   * Get WebSocket URL based on Caddy hostname routing
+   * All routing is via Caddy - no port fallbacks
    */
   getWebSocketUrl() {
-    // Use Caddy routing if available
-    if (this.config.useCaddyRouting) {
-      const adwUrl = getAdwUrl();
-      return `${adwUrl}/ws/trigger`;
-    }
-
-    // Fallback to traditional port-based routing
-    const { protocol, host, port } = this.config;
-    return `${protocol}://${host}:${port}/ws/trigger`;
+    const adwUrl = getAdwUrl();
+    return `${adwUrl}/ws/trigger`;
   }
 
   /**
@@ -220,7 +209,7 @@ class WebSocketService {
       try {
         this.isConnecting = true;
         const url = this.getWebSocketUrl();
-        console.log(`Connecting to WebSocket at ${url} (host: ${this.config.host}, port: ${this.config.port})`);
+        console.log(`Connecting to WebSocket at ${url}`);
 
         this.ws = new WebSocket(url);
 
@@ -819,12 +808,12 @@ class WebSocketService {
   }
 
   /**
-   * Check server health
+   * Check server health via Caddy-routed backend
    */
   async checkHealth() {
     try {
-      const { protocol, host, port } = this.config;
-      const healthUrl = `http${protocol === 'wss' ? 's' : ''}://${host}:${port}/health`;
+      const backendUrl = getBackendUrl();
+      const healthUrl = `${backendUrl}/health`;
 
       const response = await fetch(healthUrl);
       const healthData = await response.json();
@@ -850,8 +839,8 @@ class WebSocketService {
    */
   async triggerSlashCommand(command, args = [], context = {}) {
     try {
-      const { protocol, host, port } = this.config;
-      const apiUrl = `http${protocol === 'wss' ? 's' : ''}://${host}:${port}/api/slash-command`;
+      const backendUrl = getBackendUrl();
+      const apiUrl = `${backendUrl}/api/slash-command`;
 
       console.log(`[WebSocketService] Executing slash command: /${command} ${args.join(' ')}`);
 
@@ -887,8 +876,8 @@ class WebSocketService {
    */
   async listSlashCommands() {
     try {
-      const { protocol, host, port } = this.config;
-      const apiUrl = `http${protocol === 'wss' ? 's' : ''}://${host}:${port}/api/slash-commands`;
+      const backendUrl = getBackendUrl();
+      const apiUrl = `${backendUrl}/api/slash-commands`;
 
       const response = await fetch(apiUrl);
       const result = await response.json();

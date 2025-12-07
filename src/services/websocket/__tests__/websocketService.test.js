@@ -5,9 +5,21 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// Mock import.meta.env
-vi.stubEnv('VITE_BACKEND_URL', 'http://localhost:8000');
-vi.stubEnv('VITE_ADW_PORT', ''); // Ensure ADW_PORT doesn't override BACKEND_URL port
+// Mock window.location for Caddy routing
+Object.defineProperty(window, 'location', {
+  writable: true,
+  value: {
+    hostname: 'test.localhost',
+    protocol: 'http:',
+    origin: 'http://test.localhost',
+    href: 'http://test.localhost/',
+    pathname: '/',
+    search: '',
+    hash: '',
+    host: 'test.localhost',
+    port: ''
+  }
+});
 
 // Mock fetch
 global.fetch = vi.fn();
@@ -137,9 +149,8 @@ describe('WebSocketService', () => {
       expect(service.maxReconnectAttempts).toBe(20);
     });
 
-    it('should have config from environment variables', () => {
-      expect(service.config.host).toBe('localhost');
-      expect(service.config.port).toBe(8000);
+    it('should have config from Caddy routing', () => {
+      expect(service.config.host).toBe('api.test.localhost');
       expect(service.config.protocol).toBe('ws');
     });
 
@@ -186,10 +197,10 @@ describe('WebSocketService', () => {
   });
 
   describe('WebSocket URL', () => {
-    it('should generate correct WebSocket URL', () => {
+    it('should generate correct WebSocket URL from Caddy routing', () => {
       const url = service.getWebSocketUrl();
 
-      expect(url).toBe('ws://localhost:8000/ws/trigger');
+      expect(url).toBe('ws://adw.test.localhost/ws/trigger');
     });
   });
 

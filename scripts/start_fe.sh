@@ -46,7 +46,7 @@ cd "$PROJECT_ROOT"
 
 # Start the dev server
 echo -e "${BLUE}Starting Vite dev server...${NC}"
-echo -e "${GREEN}✓ Frontend server will be available at http://localhost:$FRONTEND_PORT${NC}"
+echo -e "${GREEN}✓ Frontend server will be available at http://main.localhost${NC}"
 echo -e "${YELLOW}Press Ctrl+C to stop the server${NC}"
 echo ""
 

@@ -1,9 +1,12 @@
 /**
  * ADW (AI Developer Workflow) Service
  * Handles pipeline configurations, discovery, and management
+ *
+ * All routing is handled by Caddy - no port configuration needed.
  */
 
 import { getNextStageInWorkflow, isWorkflowComplete } from '../../utils/workflowValidation.js';
+import { getBackendUrl } from '../../config/api.js';
 
 class ADWService {
   constructor() {
@@ -427,11 +430,8 @@ class ADWService {
    */
   async triggerMerge(adw_id, issue_number) {
     try {
-      // Get backend URL from environment (required - set via .ports.env)
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
-      if (!backendUrl) {
-        throw new Error('VITE_BACKEND_URL environment variable is required');
-      }
+      // Get backend URL from Caddy routing
+      const backendUrl = getBackendUrl();
 
       const response = await fetch(`${backendUrl}/api/merge/trigger`, {
         method: 'POST',
@@ -462,11 +462,8 @@ class ADWService {
    */
   async getMergeStatus(adw_id) {
     try {
-      // Get backend URL from environment (required - set via .ports.env)
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
-      if (!backendUrl) {
-        throw new Error('VITE_BACKEND_URL environment variable is required');
-      }
+      // Get backend URL from Caddy routing
+      const backendUrl = getBackendUrl();
 
       const response = await fetch(`${backendUrl}/api/merge/status/${adw_id}`, {
         method: 'GET',
@@ -652,11 +649,8 @@ class ADWService {
    */
   async deleteWorktree(adw_id) {
     try {
-      // Get backend URL from environment (required - set via .ports.env)
-      const backendUrl = import.meta.env.VITE_BACKEND_URL;
-      if (!backendUrl) {
-        throw new Error('VITE_BACKEND_URL environment variable is required');
-      }
+      // Get backend URL from Caddy routing
+      const backendUrl = getBackendUrl();
 
       const response = await fetch(`${backendUrl}/api/adws/${adw_id}`, {
         method: 'DELETE',
