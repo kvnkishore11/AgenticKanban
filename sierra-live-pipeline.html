@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sierra Live Pipeline</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',system-ui,sans-serif; }
+  body { background:#0a0e17; color:#e6edf3; overflow:hidden; height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:#111827; border-bottom:1px solid #1f2937; flex-shrink:0; }
+  header h1 { font-size:16px; font-weight:600; }
+  header h1 b { color:#22d3ee; }
+  .status-pill { display:flex; align-items:center; gap:8px; background:#1f2937; border-radius:20px; padding:6px 14px; font-size:12px; }
+  .status-pill .pulse { width:8px; height:8px; border-radius:50%; background:#22c55e; animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(1.4)} }
+  .canvas-wrap { flex:1; position:relative; overflow:hidden; }
+  svg { width:100%; height:100%; }
+  .node { cursor:pointer; }
+  .node rect { rx:12; }
+  .node text { fill:#e6edf3; font-size:13px; font-weight:600; }
+  .node .sub { fill:#94a3b8; font-size:10px; font-weight:400; }
+  .node .count { font-size:20px; font-weight:700; }
+  .edge { fill:none; stroke:#334155; stroke-width:2; }
+  .edge.active { stroke:#22d3ee; stroke-dasharray:8 6; animation:flow 1s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset:-14; } }
+  .particle { fill:#22d3ee; }
+  .halted .edge.active { stroke:#ef4444; animation:none; }
+  .side { position:absolute; top:16px; right:16px; width:280px; display:flex; flex-direction:column; gap:12px; }
+  .panel { background:#111827cc; backdrop-filter:blur(8px); border:1px solid #1f2937; border-radius:10px; padding:14px; }
+  .panel h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; margin-bottom:10px; }
+  .metric { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .metric .k { font-size:12px; color:#94a3b8; }
+  .metric .v { font-size:18px; font-weight:700; }
+  .toggle-row { display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .toggle-row span { font-size:12px; }
+  .sw { position:relative; width:40px; height:22px; }
+  .sw input { opacity:0; width:0; height:0; }
+  .sw .sl { position:absolute; inset:0; background:#ef4444; border-radius:22px; cursor:pointer; }
+  .sw .sl:before { content:''; position:absolute; width:16px; height:16px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+  .sw input:checked + .sl { background:#22c55e; }
+  .sw input:checked + .sl:before { transform:translateX(18px); }
+  .log { position:absolute; bottom:16px; left:16px; right:16px; height:140px; background:#111827cc; backdrop-filter:blur(8px); border:1px solid #1f2937; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .log h3 { font-size:11px; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; padding:10px 14px 0; }
+  .log-body { flex:1; overflow-y:auto; padding:8px 14px; font-size:12px; font-family:'Consolas',monospace; }
+  .log-body div { margin-bottom:3px; white-space:pre; }
+  .log-body .info { color:#22d3ee; }
+  .log-body .ok { color:#22c55e; }
+  .log-body .err { color:#ef4444; }
+  .log-body .warn { color:#f59e0b; }
+  .badge { display:inline-block; padding:1px 7px; border-radius:10px; font-size:10px; font-weight:600; }
+  .b-conn { background:#14532d; color:#4ade80; }
+  .b-rej { background:#7f1d1d; color:#f87171; }
+  .b-que { background:#713f12; color:#fbbf24; }
+  .b-dial { background:#1e3a5f; color:#60a5fa; }
+  .b-dlq { background:#4a044e; color:#e879f9; }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>SIERRA</b> LIVE PIPELINE</h1>
+  <div class="status-pill"><span class="pulse" id="pulse"></span><span id="pillText">STREAMING</span></div>
+</header>
+<div class="canvas-wrap">
+  <svg id="svg" viewBox="0 0 1200 640">
+    <defs>
+      <linearGradient id="g1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22d3ee" stop-opacity=".8"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient>
+    </defs>
+    <!-- edges -->
+    <path class="edge active" id="e1" d="M 250 320 C 330 320 330 180 410 180"/>
+    <path class="edge active" id="e2" d="M 250 320 C 330 320 330 320 410 320"/>
+    <path class="edge active" id="e3" d="M 250 320 C 330 320 330 460 410 460"/>
+    <path class="edge active" id="e4" d="M 590 180 C 670 180 670 320 750 320"/>
+    <path class="edge active" id="e5" d="M 590 320 C 670 320 670 320 750 320"/>
+    <path class="edge active" id="e6" d="M 590 460 C 670 460 670 320 750 320"/>
+    <path class="edge active" id="e7" d="M 930 320 C 1010 320 1010 200 1090 200"/>
+    <path class="edge active" id="e8" d="M 930 320 C 1010 320 1010 440 1090 440"/>
+    <!-- nodes -->
+    <g class="node" id="nScheduler" transform="translate(90,250)">
+      <rect width="160" height="140" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+      <text x="80" y="40" text-anchor="middle">SCHEDULER</text>
+      <text class="sub" x="80" y="58" text-anchor="middle">Excel → Jobs</text>
+      <text class="count" id="cSched" x="80" y="95" text-anchor="middle">0</text>
+      <text class="sub" x="80" y="112" text-anchor="middle">jobs emitted</text>
+    </g>
+    <g class="node" id="nBus" transform="translate(410,250)">
+      <rect width="160" height="140" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+      <text x="80" y="40" text-anchor="middle">SERVICE BUS</text>
+      <text class="sub" x="80" y="58" text-anchor="middle">Azure SB Queues</text>
+      <text class="count" id="cBus" x="80" y="95" text-anchor="middle">0</text>
+      <text class="sub" x="80" y="112" text-anchor="middle">active messages</text>
+    </g>
+    <g class="node" id="nExec" transform="translate(750,250)">
+      <rect width="160" height="140" fill="#1e293b" stroke="#334155" stroke-width="2"/>
+      <text x="80" y="40" text-anchor="middle">EXECUTOR</text>
+      <text class="sub" x="80" y="58" text-anchor="middle">Consumer + Circuit</text>
+      <text class="count" id="cExec" x="80" y="95" text-anchor="middle">0</text>
+      <text class="sub" x="80" y="112" text-anchor="middle">in flight</text>
+    </g>
+    <g class="node" id="nSierra" transform="translate(1090,130)">
+      <rect width="160" height="140" fill="#1e293b" stroke="#22d3ee" stroke-width="2"/>
+      <text x="80" y="40" text-anchor="middle" fill="#22d3ee">SIERRA</text>
+      <text class="sub" x="80" y="58" text-anchor="middle">AI Agent Platform</text>
+      <text class="count" id="cSierra" x="80" y="95" text-anchor="middle">0</text>
+      <text class="sub" x="80" y="112" text-anchor="middle">calls live</text>
+    </g>
+    <g class="node" id="nDlq" transform="translate(1090,370)">
+      <rect width="160" height="140" fill="#1e293b" stroke="#e879f9" stroke-width="2"/>
+      <text x="80" y="40" text-anchor="middle" fill="#e879f9">DEAD LETTER</text>
+      <text class="sub" x="80" y="58" text-anchor="middle">Failed / Rejected</text>
+      <text class="count" id="cDlq" x="80" y="95" text-anchor="middle">0</text>
+      <text class="sub" x="80" y="112" text-anchor="middle">messages</text>
+    </g>
+  </svg>
+  <div class="side">
+    <div class="panel">
+      <h3>Throughput</h3>
+      <div class="metric"><span class="k">Calls / min</span><span class="v" id="mRate">0</span></div>
+      <div class="metric"><span class="k">Connected today</span><span class="v" style="color:#4ade80" id="mConn">0</span></div>
+      <div class="metric"><span class="k">Rejected today</span><span class="v" style="color:#f87171" id="mRej">0</span></div>
+      <div class="metric"><span class="k">Avg duration</span><span class="v" id="mDur">0s</span></div>
+    </div>
+    <div class="panel">
+      <h3>Circuit Breaker</h3>
+      <div class="toggle-row"><span>Executor → Sierra</span>
+        <label class="sw"><input type="checkbox" id="kill" checked onchange="toggleKill(this)"><span class="sl"></span></label>
+      </div>
+      <div class="toggle-row"><span>Scheduler intake</span>
+        <label class="sw"><input type="checkbox" id="sched" checked><span class="sl"></span></label>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Queue Peek</h3>
+      <div class="metric"><span class="k">scheduler-jobs</span><span class="v" style="color:#60a5fa" id="q1">0</span></div>
+      <div class="metric"><span class="k">executor-out</span><span class="v" style="color:#fbbf24" id="q2">0</span></div>
+      <div class="metric"><span class="k">sierra-dlq</span><span class="v" style="color:#e879f9" id="q3">0</span></div>
+    </div>
+  </div>
+  <div class="log">
+    <h3>Event Log</h3>
+    <div class="log-body" id="log"></div>
+  </div>
+</div>
+<script>
+const svg=document.getElementById('svg');
+const logEl=document.getElementById('log');
+let counters={sched:0,bus:0,exec:0,sierra:0,dlq:0,conn:0,rej:0,rate:0};
+const names=['512-555-0142','737-555-0198','512-555-0201','737-555-0088','512-555-0311','737-555-0442'];
+const outcomes=['connected','connected','connected','rejected','dlq','dialing'];
+
+function emitParticle(pathId,color){
+  const p=document.createElementNS('http://www.w3.org/2000/svg','circle');
+  p.setAttribute('r',4); p.setAttribute('fill',color); p.classList.add('particle);
+  const path=document.getElementById(pathId);
+  let len=0; try{len=path.getTotalLength()}catch(e){return}
+  let t=0;
+  const step=()=>{
+    t+=0.02;
+    if(t>1){p.remove();return}
+    const pt=path.getPointAtLength(len*t);
+    p.setAttribute('cx',pt.x); p.setAttribute('cy',pt.y);
+    requestAnimationFrame(step);
+  };
+  svg.appendChild(p); step();
+}
+
+function log(msg,cls){
+  const d=document.createElement('div);
+  d.className=cls||'info';
+  d.textContent=new Date().toLocaleTimeString()+'  '+msg;
+  logEl.insertBefore(d,logEl.firstChild);
+  if(logEl children>40)logEl.lastChild.remove();
+}
+
+function tick(){
+  const live=!document.getElementById('kill').checked;
+  const schedOn=document.getElementById('sched').checked;
+  if(schedOn && Math.random()<0.7){
+    counters.sched++; counters.bus++;
+    document.getElementById('cSched').textContent=counters.sched;
+    document.getElementById('cBus').textContent=counters.bus;
+    document.getElementById('q1').textContent=Math.max(0,counters.bus-counters.exec);
+    emitParticle('e1','#22d3ee'); emitParticle('e2','#22d3ee'); emitParticle('e4','#60a5fa);
+    log('JOB created from Excel row → scheduler-jobs','info);
+  }
+  if(!live) return;
+  if(counters.bus>counters.exec && Math.random()<0.8){
+    counters.exec++; counters.bus--;
+    document.getElementById('cExec').textContent=counters.exec;
+    document.getElementById('cBus').textContent=counters.bus;
+    document.getElementById('q2').textContent=counters.exec;
+    emitParticle('e5','#fbbf24);
+    const name=names[Math.floor(Math.random()*names.length)];
+    log('EXEC picked '+name+' → posting to Sierra','info);
+  }
+  if(counters.exec>0 && Math.random()<0.6){
+    counters.exec--;
+    const out=outcomes[Math.floor(Math.random()*outcomes.length)];
+    if(out==='connected'){counters.sierra++;counters.conn++;counters.rate++;emitParticle('e7','#4ade80');log('SIERRA call CONNECTED','ok');document.getElementById('cSierra').textContent=counters.sierra;}
+    else if(out==='rejected'){counters.rej++;emitParticle('e8','#f87171');log('SIERRA call REJECTED — bad number','err');}
+    else if(out==='dlq'){counters.dlq++;emitParticle('e8','#e879f9');log('Message moved to DEAD LETTER','warn');document.getElementById('cDlq').textContent=counters.dlq;document.getElementById('q3').textContent=counters.dlq;}
+    else{emitParticle('e7','#60a5fa');log('SIERRA dialing...','info');}
+    document.getElementById('cExec').textContent=counters.exec;
+  }
+  document.getElementById('mRate').textContent=counters.rate;
+  document.getElementById('mConn').textContent=counters.conn;
+  document.getElementById('mRej').textContent=counters.rej;
+  document.getElementById('mDur').textContent=(20+Math.floor(Math.random()*40))+'s;
+}
+
+function toggleKill(el){
+  const halted=!el.checked;
+  document.body.classList.toggle('halted',halted);
+  document.getElementById('pulse').style.background=halted?'#ef4444':'#22c55e;
+  document.getElementById('pillText').textContent=halted?'HALTED':'STREAMING;
+  log(halted?'CIRCUIT BREAKER TRIPPED — executor stopped pulling':'CIRCUIT BREAKER CLOSED — executor resumed','halted'?'err':'ok);
+}
+
+setInterval(tick,900);
+for(let i=0;i<5;i++)setTimeout(tick,i*200);
+</script>
+</body>
+</html>
